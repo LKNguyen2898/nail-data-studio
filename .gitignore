@@ -1,0 +1,8 @@
+node_modules/
+winapp/index.html
+winapp/*.syso
+winapp/nds_linux
+*.exe
+Nail_Data_Studio.html
+*.db
+*.db-*

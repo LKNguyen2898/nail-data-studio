@@ -1,0 +1,1086 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nail Data Studio</title>
+<style>
+:root{
+  --bg:#f6f5f2; --panel:#ffffff; --ink:#1f2328; --muted:#6b7280; --line:#e5e3de;
+  --side:#1d2230; --side2:#262c3d; --sideInk:#cfd5e3; --accent:#b4456a; --accent2:#f3dde5;
+  --ok:#1f8a5b; --warn:#b7791f; --bad:#c0392b; --blue:#2f6fb5;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg)}
+button{font:inherit;cursor:pointer;border:1px solid var(--line);background:#fff;border-radius:7px;padding:6px 12px;color:var(--ink)}
+button:hover{border-color:#bbb}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button.primary:hover{filter:brightness(1.07)}
+button.danger{color:var(--bad);border-color:#e8c4bf}
+button.small{padding:3px 8px;font-size:12px}
+button:disabled{opacity:.45;cursor:default}
+input,select,textarea{font:inherit;border:1px solid var(--line);border-radius:6px;padding:5px 8px;background:#fff;color:var(--ink)}
+textarea{font-family:var(--mono);font-size:12.5px}
+code,.mono{font-family:var(--mono);font-size:12.5px}
+header{height:52px;display:flex;align-items:center;gap:14px;padding:0 16px;background:var(--panel);border-bottom:1px solid var(--line)}
+header .logo{font-weight:700;letter-spacing:.2px}
+header .logo span{color:var(--accent)}
+header .file{color:var(--muted);font-size:13px}
+header .sp{flex:1}
+.badge{display:inline-block;padding:1px 8px;border-radius:99px;font-size:12px;background:#eee;color:#444}
+.badge.chg{background:var(--accent2);color:var(--accent);font-weight:600}
+#landing{display:flex;align-items:center;justify-content:center;height:calc(100% - 52px)}
+.drop{width:min(620px,92vw);border:2px dashed #cfc9bf;border-radius:16px;padding:46px 30px;text-align:center;background:#fff}
+.drop.over{border-color:var(--accent);background:#fdf6f8}
+.drop h1{margin:0 0 8px;font-size:22px}
+.drop p{color:var(--muted);margin:6px 0}
+#app{display:none;height:calc(100% - 52px)}
+#app.on{display:flex}
+aside{width:250px;flex:none;background:var(--side);color:var(--sideInk);overflow:auto;padding:10px 8px 30px}
+aside input{width:100%;background:var(--side2);border-color:#333b50;color:#fff;margin-bottom:8px}
+aside .grp{font-size:11px;text-transform:uppercase;letter-spacing:.8px;color:#8a93a8;margin:14px 8px 4px}
+aside .t{display:flex;justify-content:space-between;padding:5px 9px;border-radius:6px;cursor:pointer;font-size:13.5px}
+aside .t:hover{background:var(--side2)}
+aside .t.act{background:var(--accent);color:#fff}
+aside .t .n{font-size:11.5px;opacity:.7;font-variant-numeric:tabular-nums}
+.main{flex:1;display:flex;flex-direction:column;min-width:0}
+nav.tabs{display:flex;gap:2px;padding:8px 14px 0;background:var(--panel);border-bottom:1px solid var(--line)}
+nav.tabs button{border:none;border-bottom:2px solid transparent;border-radius:0;background:none;padding:8px 14px;color:var(--muted)}
+nav.tabs button.act{color:var(--ink);border-bottom-color:var(--accent);font-weight:600}
+.view{flex:1;overflow:auto;padding:16px 18px;display:none}
+.view.act{display:block}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin-bottom:14px}
+.card h2{font-size:16px;margin:0 0 10px}
+.card h3{font-size:14px;margin:14px 0 6px}
+.hint{color:var(--muted);font-size:12.5px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 14px}
+.stat b{display:block;font-size:20px;font-variant-numeric:tabular-nums}
+.stat span{color:var(--muted);font-size:12px}
+table.g{border-collapse:separate;border-spacing:0;font-size:13px;width:max-content;min-width:100%}
+table.g th,table.g td{border-bottom:1px solid var(--line);border-right:1px solid #f0eee9;padding:4px 8px;text-align:left;vertical-align:top;white-space:nowrap}
+table.g th{position:sticky;top:0;background:#faf9f7;z-index:2;font-weight:600;font-size:12.5px}
+table.g thead tr.f th{top:29px;padding:3px 4px;background:#fff}
+table.g thead tr.f input{width:100%;min-width:60px;padding:2px 5px;font-size:12px}
+table.g td{max-width:300px;overflow:hidden;text-overflow:ellipsis}
+table.g td.num{text-align:right;font-variant-numeric:tabular-nums}
+table.g td.null{color:#aaa;font-style:italic}
+table.g td.json{font-family:var(--mono);font-size:12px;color:#7a4a00}
+table.g td.chg{background:#fff6d6}
+table.g tr:hover td{background:#faf7f2}
+table.g tr.sel td{background:#fbeef2}
+table.g tr.focus td{box-shadow:inset 0 1px 0 var(--accent),inset 0 -1px 0 var(--accent)}
+table.g th.sort{cursor:pointer}
+table.g th .ty{font-weight:400;color:var(--muted);font-size:11px;margin-left:4px}
+table.g th .pk{color:var(--accent);font-size:11px;margin-left:3px}
+table.g td textarea{width:100%;min-width:220px;min-height:28px;padding:2px 4px}
+.gridwrap{overflow:auto;border:1px solid var(--line);border-radius:10px;background:#fff;max-height:calc(100vh - 260px)}
+.toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+.toolbar .sp{flex:1}
+.rel{margin-top:12px}
+.rel .ritem{border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin:6px 0;background:#fff}
+.rel .ritem .rh{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.rel .ritem .rh b{font-size:13px}
+.relbox{max-height:220px;overflow:auto;margin-top:6px}
+#er{width:100%;overflow:auto;background:#fff;border:1px solid var(--line);border-radius:10px}
+#er svg{display:block}
+#er .box rect.b{fill:#fff;stroke:#cfcac1}
+#er .box rect.h{fill:#2a3145}
+#er .box text{font-size:11.5px;fill:#333}
+#er .box text.tn{fill:#fff;font-weight:600;font-size:12.5px}
+#er .box text.cnt{fill:#c9cfdd;font-size:10.5px}
+#er .box text.pk{fill:var(--accent);font-weight:600}
+#er .box text.fk{fill:var(--blue)}
+#er .box{cursor:pointer}
+#er .box:hover rect.b{stroke:var(--accent);stroke-width:2}
+#er path.l{fill:none;stroke:#9aa3b5;stroke-width:1.3;opacity:.75}
+#er path.l.soft{stroke-dasharray:4 4}
+#er path.l.cas{stroke:var(--bad)}
+#er.hl path.l{opacity:.08}
+#er.hl path.l.on{opacity:1;stroke:var(--accent);stroke-width:2.2}
+#er.hl .box{opacity:.35}
+#er.hl .box.on{opacity:1}
+#er text.gl{font-size:11px;fill:#8a8478;text-transform:uppercase;letter-spacing:1px;font-weight:600}
+.legend{display:flex;gap:16px;font-size:12px;color:var(--muted);margin:6px 0 10px}
+.legend i{display:inline-block;width:26px;height:0;border-top:2px solid #9aa3b5;vertical-align:middle;margin-right:5px}
+.legend i.soft{border-top-style:dashed}
+.legend i.cas{border-top-color:var(--bad)}
+.ok{color:var(--ok)} .warn{color:var(--warn)} .bad{color:var(--bad)}
+#modalBg{position:fixed;inset:0;background:rgba(20,22,30,.45);display:none;align-items:center;justify-content:center;z-index:50}
+#modalBg.on{display:flex}
+#modal{background:#fff;border-radius:12px;width:min(820px,94vw);max-height:90vh;display:flex;flex-direction:column;box-shadow:0 20px 60px rgba(0,0,0,.25)}
+#modal .mh{padding:14px 18px;border-bottom:1px solid var(--line);font-weight:600;display:flex;justify-content:space-between}
+#modal .mb{padding:14px 18px;overflow:auto}
+#modal .mf{padding:12px 18px;border-top:1px solid var(--line);display:flex;gap:8px;justify-content:flex-end}
+#modal textarea.big{width:100%;min-height:340px}
+.form{display:grid;grid-template-columns:170px 1fr;gap:6px 12px;align-items:center}
+.form label{font-size:12.5px;color:#444;text-align:right}
+.form input,.form textarea{width:100%}
+#toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);z-index:60;display:flex;flex-direction:column;gap:6px;align-items:center}
+#toast div{background:#222;color:#fff;padding:8px 16px;border-radius:8px;font-size:13px;box-shadow:0 4px 16px rgba(0,0,0,.2)}
+#toast div.err{background:var(--bad)}
+#toast div.ok{background:var(--ok)}
+#busy{position:fixed;inset:0;background:rgba(255,255,255,.6);display:none;align-items:center;justify-content:center;z-index:70;font-weight:600}
+#busy.on{display:flex}
+table.s{border-collapse:collapse;font-size:13px;width:100%}
+table.s th,table.s td{border-bottom:1px solid var(--line);padding:5px 8px;text-align:left;vertical-align:top}
+table.s th{background:#faf9f7;font-size:12.5px}
+table.s td.num{text-align:right;font-variant-numeric:tabular-nums}
+.pill{font-size:11px;padding:0 6px;border-radius:99px;background:#eef2f8;color:var(--blue);margin-left:4px}
+.pill.pk{background:var(--accent2);color:var(--accent)}
+.pill.u{background:#eaf6ef;color:var(--ok)}
+.pill.d{background:#fff3df;color:var(--warn)}
+.dupg{border:1px solid var(--line);border-radius:8px;margin:8px 0;background:#fff}
+.dupg .dh{padding:6px 10px;background:#faf9f7;border-bottom:1px solid var(--line);display:flex;gap:10px;align-items:center}
+.dupg .db{overflow:auto}
+.keeper td{background:#eaf6ef !important}
+.logi{font-family:var(--mono);font-size:12px;border-bottom:1px solid var(--line);padding:6px 4px;white-space:pre-wrap;word-break:break-all}
+.logi .tm{color:var(--muted)}
+body.native .webOnly{display:none}body:not(.native) .nativeOnly{display:none !important}
+.kbd{border:1px solid #ccc;border-bottom-width:2px;border-radius:4px;padding:0 4px;font-size:11px;font-family:var(--mono)}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">Nail Data <span>Studio</span></div>
+  <div class="file" id="hdrFile">Chưa mở file</div>
+  <span class="badge chg" id="hdrChg" style="display:none"></span>
+  <div class="sp"></div>
+  <button id="btnOpen2" style="display:none">Mở file khác</button>
+  <button class="primary" id="btnExportHdr" style="display:none">Xuất file mới + backup</button>
+</header>
+
+<div id="landing">
+  <div class="drop" id="drop">
+    <h1>Mở file Nail_Data.db</h1>
+    <p>Kéo thả file vào đây, hoặc bấm nút bên dưới.</p>
+    <p class="hint">Mọi xử lý diễn ra ngay trên máy của bạn: file không được tải lên đâu cả. File gốc không bị thay đổi; khi xuất, tool tạo 1 file mới đã chỉnh sửa và 1 file backup giống hệt file gốc.</p>
+    <p style="margin-top:18px"><button class="primary" id="btnOpen">Chọn file .db</button></p>
+    <input type="file" id="fileMain" accept=".db,.sqlite,.sqlite3,application/octet-stream" hidden>
+    <p class="hint" id="loadMsg"></p>
+  </div>
+</div>
+
+<div id="app">
+  <aside>
+    <input id="tblSearch" placeholder="Tìm bảng…">
+    <div id="tblList"></div>
+  </aside>
+  <div class="main">
+    <nav class="tabs" id="tabs">
+      <button data-v="overview" class="act">Tổng quan &amp; sơ đồ</button>
+      <button data-v="schema">Cấu trúc bảng</button>
+      <button data-v="data">Dữ liệu</button>
+      <button data-v="merge">Gộp dữ liệu</button>
+      <button data-v="sql">SQL</button>
+      <button data-v="log">Nhật ký thay đổi</button>
+      <button data-v="export">Xuất file</button>
+    </nav>
+
+    <section class="view act" id="v-overview">
+      <div class="stats" id="stats"></div>
+      <div class="card" style="margin-top:14px">
+        <h2>Sơ đồ quan hệ giữa các bảng</h2>
+        <div class="hint">File này không khai báo khóa ngoại (foreign key): các bảng nối với nhau qua cột Id, số điện thoại, mã code, số ticket theo ngày. Sơ đồ dưới đây là các quan hệ đã kiểm chứng trên dữ liệu. Rê chuột vào một bảng để xem nó nối với bảng nào; bấm vào bảng để xem cấu trúc.</div>
+        <div class="legend"><span><i></i>Quan hệ theo khóa</span><span><i class="soft"></i>Quan hệ theo ngày (tổng hợp)</span><span><i class="cas"></i>Xóa dây chuyền (trigger)</span></div>
+        <div id="er"></div>
+      </div>
+      <div class="card">
+        <h2>Kiểm tra quan hệ (dòng "mồ côi")</h2>
+        <div class="hint">Đếm số dòng ở bảng con không tìm thấy dòng tương ứng ở bảng cha. Một số giá trị đặc biệt (ví dụ -1 = không gán thợ, bill_id âm = bán gift lẻ) là bình thường.</div>
+        <div class="row" style="margin:8px 0"><button id="btnCheckRel">Chạy kiểm tra</button><span class="hint" id="relMsg"></span></div>
+        <div id="relTable"></div>
+      </div>
+    </section>
+
+    <section class="view" id="v-schema">
+      <div id="schemaBody"></div>
+    </section>
+
+    <section class="view" id="v-data">
+      <div id="dataBody"><div class="hint">Chọn một bảng ở cột bên trái.</div></div>
+    </section>
+
+    <section class="view" id="v-merge">
+      <div class="card">
+        <h2>1. Gộp dữ liệu từ một file .db khác vào file đang mở</h2>
+        <div class="hint">Dùng khi có 2 file Nail_Data (ví dụ 2 máy POS, hoặc bản cũ và bản mới) và muốn đưa dữ liệu của file nguồn vào file đang mở. Tool so khớp từng dòng bằng <b>khóa so khớp</b>; dòng đã có thì bỏ qua hoặc ghi đè tùy chế độ. Khi một dòng cha được cấp Id mới, các dòng con gộp cùng lúc được tự động nối lại theo Id mới.</div>
+        <div class="row" style="margin:10px 0">
+          <button id="btnSrc">Chọn file nguồn…</button>
+          <input type="file" id="fileSrc" accept=".db,.sqlite,.sqlite3" hidden>
+          <span class="hint" id="srcMsg"></span>
+        </div>
+        <div id="mergePlan"></div>
+      </div>
+      <div class="card">
+        <h2>2. Gộp các dòng trùng trong cùng một bảng</h2>
+        <div class="hint">Tìm các dòng có cùng giá trị ở cột khóa (ví dụ khách hàng trùng số điện thoại), giữ lại 1 dòng, tùy chọn lấp các ô trống bằng dữ liệu từ dòng trùng, chuyển tham chiếu ở bảng khác sang dòng được giữ, rồi xóa các dòng còn lại.</div>
+        <div class="row" style="margin:10px 0">
+          <label>Bảng <select id="dupTable"></select></label>
+          <label>Cột khóa <select id="dupCols" multiple size="1" style="min-width:160px"></select></label>
+          <label>Giữ dòng <select id="dupKeep">
+            <option value="filled">có nhiều dữ liệu nhất</option>
+            <option value="min">Id nhỏ nhất (cũ nhất)</option>
+            <option value="max">Id lớn nhất (mới nhất)</option>
+          </select></label>
+          <label><input type="checkbox" id="dupFill" checked> Lấp ô trống</label>
+          <label><input type="checkbox" id="dupRefs" checked> Chuyển tham chiếu</label>
+          <label><input type="checkbox" id="dupCase"> Bỏ qua hoa/thường, khoảng trắng</label>
+          <button id="btnDupFind">Tìm dòng trùng</button>
+        </div>
+        <div class="hint">Giữ <span class="kbd">Ctrl</span> (hoặc <span class="kbd">⌘</span>) để chọn nhiều cột khóa.</div>
+        <div id="dupResult"></div>
+      </div>
+    </section>
+
+    <section class="view" id="v-sql">
+      <div class="card">
+        <h2>Chạy câu lệnh SQL</h2>
+        <div class="hint">SELECT để xem; UPDATE / INSERT / DELETE sẽ thay đổi dữ liệu và được ghi vào nhật ký. Lưu ý: ngày trong file lưu dạng text MM/DD/YYYY. Mẹo: <code>ORDER BY substr(Date,7,4)||substr(Date,1,2)||substr(Date,4,2)</code> để sắp theo ngày.</div>
+        <textarea id="sqlText" style="width:100%;min-height:130px;margin:8px 0">SELECT a.FirstName, e.Date, e.Price, e.Tip
+FROM Employee_Total e JOIN Account a ON a.Id = e.Account_Id
+ORDER BY e.Id DESC LIMIT 50;</textarea>
+        <div class="row"><button class="primary" id="btnSql">Chạy (Ctrl+Enter)</button><span class="hint" id="sqlMsg"></span></div>
+      </div>
+      <div id="sqlOut"></div>
+    </section>
+
+    <section class="view" id="v-log">
+      <div class="card">
+        <h2>Nhật ký thay đổi</h2>
+        <div class="row" style="margin-bottom:8px"><button id="btnLogSql">Tải nhật ký (.sql)</button><button id="btnLogJson">Tải nhật ký (.json)</button><span class="hint">Mỗi thao tác sửa / thêm / xóa / gộp đều được ghi lại kèm giá trị cũ.</span></div>
+        <div id="logList"></div>
+      </div>
+    </section>
+
+    <section class="view" id="v-export">
+      <div class="card">
+        <h2>Xuất file</h2>
+        <div id="expInfo"></div>
+        <div class="form" style="max-width:720px;margin:12px 0">
+          <label class="nativeOnly">Thư mục lưu</label><div class="row nativeOnly"><input id="expDir" style="flex:1" placeholder="Chọn thư mục…"><button id="btnExpDir">Chọn…</button></div>
+          <label>File mới (đã chỉnh sửa)</label><input id="expNew">
+          <label>File backup (bản gốc)</label><input id="expBak">
+          <label></label><label style="text-align:left"><input type="checkbox" id="expCheck" checked> Kiểm tra toàn vẹn (PRAGMA integrity_check) trước khi xuất</label>
+          <label></label><label style="text-align:left"><input type="checkbox" id="expLog" checked> Kèm file nhật ký thay đổi (.json)</label>
+          <label></label><label style="text-align:left"><input type="checkbox" id="expVacuum"> Thu gọn file (VACUUM) – làm file nhỏ hơn, chậm hơn một chút</label>
+        </div>
+        <div class="row">
+          <button class="primary" id="btnExport">Xuất file mới + backup</button>
+          <button id="btnExpNew">Chỉ tải file mới</button>
+          <button id="btnExpBak">Chỉ tải file backup</button>
+          <button class="danger" id="btnRevert">Hủy mọi thay đổi (về bản gốc)</button>
+        </div>
+        <p class="hint" style="margin-top:12px">Backup là bản sao <b>nguyên vẹn từng byte</b> của file bạn đã mở, chưa có chỉnh sửa nào. Để dùng file mới trên máy POS: tắt phần mềm POS, đổi tên file mới thành đúng tên cũ (ví dụ <code>Nail_Data.db</code>) rồi chép đè, giữ file backup ở nơi an toàn. <span class="webOnly">Nếu trình duyệt hỏi "cho phép tải nhiều file", hãy bấm Cho phép.</span></p>
+        <div id="expMsg"></div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<div id="modalBg"><div id="modal"><div class="mh"><span id="mTitle"></span><button class="small" id="mClose">✕</button></div><div class="mb" id="mBody"></div><div class="mf" id="mFoot"></div></div></div>
+<div id="toast"></div>
+<div id="busy"><span id="busyMsg">Đang xử lý…</span></div>
+
+<script>/*__SQLJS__*/</script>
+<script>const WASM_B64="/*__WASM__*/";</script>
+<script>
+"use strict";
+/* ============================================================
+   Kiến thức về cấu trúc Nail_Data (đã kiểm chứng trên file mẫu)
+   ============================================================ */
+const GROUPS = [
+  ["Khách hàng & tích điểm", ["Customer","Promotion","Promotion_Redeem","Feedback"]],
+  ["Lịch hẹn & check-in", ["Appointment","Request_Service"]],
+  ["Nhân viên", ["Account","Account_Image","Account_Temp","InOut","Action","Cashier","Check_Record"]],
+  ["Bán hàng / ticket", ["Bill","Turn","Employee_Total","Shop_Total"]],
+  ["Thanh toán thẻ", ["Card_Receipt","Refund_Receipt","Batch"]],
+  ["Gift card", ["Gift","Redeem"]],
+  ["Cấu hình", ["Shop","System","Service","ServiceCharge","Info","Previous_Message","sqlite_sequence"]],
+];
+// c = bảng con, cc = cột con, p = bảng cha, pc = cột cha
+const RELS = [
+  {c:"Turn", cc:["Account_Id"], p:"Account", pc:["Id"], label:"thợ làm dịch vụ"},
+  {c:"Turn", cc:["Total_Id"], p:"Employee_Total", pc:["Id"], label:"thuộc tổng ngày của thợ", cascade:true},
+  {c:"Turn", cc:["Bill_Id","WorkingDay"], p:"Bill", pc:["Id","Day"], label:"thuộc ticket (số ticket + ngày)"},
+  {c:"Employee_Total", cc:["Account_Id"], p:"Account", pc:["Id"], label:"tổng ngày của thợ"},
+  {c:"Card_Receipt", cc:["bill_id","date"], p:"Bill", pc:["Id","Day"], label:"thanh toán thẻ cho ticket"},
+  {c:"Refund_Receipt", cc:["payment_id"], p:"Card_Receipt", pc:["id"], label:"hoàn tiền giao dịch thẻ"},
+  {c:"Redeem", cc:["Num"], p:"Gift", pc:["Num"], label:"dùng / bán gift card"},
+  {c:"Redeem", cc:["bill_id","WorkingDate"], p:"Bill", pc:["Id","Day"], label:"trên ticket"},
+  {c:"Promotion_Redeem", cc:["code"], p:"Promotion", pc:["code"], label:"cộng / trừ điểm"},
+  {c:"Promotion_Redeem", cc:["bill_id","workingdate"], p:"Bill", pc:["Id","Day"], label:"trên ticket"},
+  {c:"Feedback", cc:["promtid"], p:"Promotion_Redeem", pc:["id"], label:"feedback sau lượt điểm", cascade:true},
+  {c:"Promotion", cc:["phone"], p:"Customer", pc:["phone"], label:"thẻ điểm của khách"},
+  {c:"Appointment", cc:["Phone"], p:"Customer", pc:["phone"], label:"lịch hẹn của khách"},
+  {c:"Appointment", cc:["Account_Id"], p:"Account", pc:["Id"], label:"hẹn thợ (-1 = bất kỳ)"},
+  {c:"Request_Service", cc:["phone"], p:"Customer", pc:["phone"], label:"lượt check-in của khách"},
+  {c:"InOut", cc:["account_id"], p:"Account", pc:["Id"], label:"chấm công"},
+  {c:"Account_Temp", cc:["Account_Id"], p:"Account", pc:["Id"], label:"hàng chờ thợ trong ngày"},
+  {c:"Action", cc:["account_id"], p:"Account", pc:["Id"], label:"người thao tác (-1 = bất kỳ)"},
+  {c:"Cashier", cc:["account_id"], p:"Account", pc:["Id"], label:"thu / chi bởi"},
+  {c:"Account_Image", cc:["account_id"], p:"Account", pc:["Id"], label:"ảnh thợ"},
+  {c:"Check_Record", cc:["account"], p:"Account", pc:["Id"], label:"séc trả lương"},
+  {c:"Bill", cc:["Day"], p:"Shop_Total", pc:["Date"], label:"ticket trong ngày", soft:true},
+  {c:"Employee_Total", cc:["Date"], p:"Shop_Total", pc:["Date"], label:"tổng thợ trong ngày", soft:true},
+  {c:"Batch", cc:["workingday"], p:"Shop_Total", pc:["Date"], label:"chốt batch trong ngày", soft:true},
+];
+const NOTE = "(suy đoán)";
+const DESC = {
+  Account:["Nhân viên / thợ. Cột Id được hầu hết các bảng nghiệp vụ tham chiếu tới.",
+    {Id:"mã thợ", FirstName:"tên", LastName:"họ / tên hiển thị", Status:"trạng thái làm việc "+NOTE, profitpercent:"% hoa hồng của thợ", checkpercent:"% trả bằng check", tippercent:"% tip thợ nhận", passcode:"mã đăng nhập POS (nhạy cảm)", background:"màu nền nút thợ", forceground:"màu chữ nút thợ", admin:"cấp quyền (3 = staff)", payment_option:"JSON cấu hình trả lương"}],
+  Account_Image:["Ảnh đại diện của thợ.", {account_id:"→ Account.Id", image:"ảnh (BLOB)"}],
+  Account_Temp:["Danh sách thợ đã vào ca / thứ tự turn trong ngày.", {Status:"trạng thái trong hàng chờ "+NOTE, Account_Id:"→ Account.Id", Workingday:"ngày làm (MM/DD/YYYY)", Hour:"giờ vào"}],
+  InOut:["Chấm công vào / ra của thợ.", {date:"ngày", inhour:"giờ vào", outhour:"giờ ra (NULL = chưa ra)", account_id:"→ Account.Id", option:"JSON thêm"}],
+  Action:["Nhật ký thao tác trên POS (ví dụ xóa ticket).", {account_id:"→ Account.Id (-1 = AnyOne)", note:"mô tả thao tác", action:"mã loại thao tác", workingday:"ngày làm", date:"ngày giờ"}],
+  Cashier:["Thu / chi tiền két (cash in/out, bán gift…).", {type:"loại phiếu "+NOTE, amount:"số tiền ($)", day:"ngày", account_id:"→ Account.Id", note:"JSON chi tiết"}],
+  Check_Record:["Séc trả lương cho thợ.", {account:"→ Account.Id", amount:"số tiền", status:"trạng thái", check_number:"số séc"}],
+  Bill:["Hóa đơn / ticket. Id là SỐ TICKET TRONG NGÀY (bắt đầu lại mỗi ngày), nên một ticket được xác định bởi Id + Day. table_id mới là khóa chính thật.",
+    {Id:"số ticket trong ngày", Service:"tiền dịch vụ ($)", Tip:"tip ($)", Day:"ngày làm (MM/DD/YYYY)", Hour:"giờ", Discount:"giảm giá", Cash:"trả tiền mặt", Card:"trả thẻ", Other:"trả khác (Zelle…)", Gift:"trả bằng gift", Note:"JSON chi tiết thanh toán", realday:"ngày thực tế", surcharge:"phụ phí thẻ", table_id:"khóa chính"}],
+  Turn:["Từng lượt dịch vụ của một thợ trong một ticket (1 ticket có thể có nhiều thợ / nhiều lượt).",
+    {Name:"JSON danh sách dịch vụ", Price:"giá ($)", Tip:"tip ($)", Date:"ngày", Account_Id:"→ Account.Id", Pay:"đã thanh toán "+NOTE, Appointment:"đến từ lịch hẹn "+NOTE, Status:"trạng thái "+NOTE, Bill_Id:"→ Bill.Id (cùng WorkingDay)", Discount:"giảm giá", Total_Id:"→ Employee_Total.Id", num:"số lượng", supply:"phí supply", WorkingDay:"ngày làm", workinghour:"giờ bắt đầu", donehour:"giờ xong", payhour:"giờ thanh toán", option:"JSON thêm"}],
+  Employee_Total:["Tổng doanh thu / tip của mỗi thợ trong mỗi ngày (1 dòng / thợ / ngày). XÓA một dòng ở đây sẽ xóa luôn các Turn thuộc về nó (trigger delete_turn).",
+    {Price:"tổng giá dịch vụ", Tip:"tổng tip", Account_Id:"→ Account.Id", Date:"ngày", Off:"giảm trừ", Service_Charge:"phí dịch vụ", option:"JSON (cash_split…)"}],
+  Shop_Total:["Tổng kết cuối ngày của tiệm (1 dòng / ngày).", {Service:"tổng dịch vụ", Tip:"tổng tip", GiftSold:"bán gift", GiftRedeem:"dùng gift", Card:"thu thẻ", Cash:"thu tiền mặt", Totall:"chênh lệch / tổng "+NOTE, Date:"ngày", Supply:"supply", option:"JSON chi tiết"}],
+  Card_Receipt:["Giao dịch thẻ từ máy cà thẻ. Số tiền tính bằng CENT (4613 = $46.13).", {id:"mã giao dịch (duy nhất)", amount:"số tiền (cent)", tip:"tip (cent, -1 = không có)", tax:"thuế (cent)", last4:"4 số cuối thẻ", card_trans:"số giao dịch", bill_id:"→ Bill.Id (cùng date), âm = bán gift lẻ", date:"ngày", Refund:"đã hoàn "+NOTE, print:"JSON phiếu in", countid:"khóa chính"}],
+  Refund_Receipt:["Hoàn tiền giao dịch thẻ. Số tiền tính bằng cent.", {payment_id:"→ Card_Receipt.id", amount:"số tiền (cent)"}],
+  Batch:["Chốt batch máy cà thẻ cuối ngày. Số tiền tính bằng cent.", {total:"tổng (cent)", workingday:"ngày làm", terminal_serial:"máy cà thẻ"}],
+  Customer:["Khách hàng. Số điện thoại (phone) là khóa tự nhiên mà các bảng khác dùng để nối; có thể có số trùng.", {name:"tên", phone:"SĐT (khóa nối)", birthday:"sinh nhật MM/DD", aniversary:"ngày kỷ niệm", option:"JSON thêm"}],
+  Promotion:["Thẻ tích điểm (loyalty): mỗi SĐT 1 thẻ.", {code:"mã thẻ (duy nhất)", phone:"→ Customer.phone (duy nhất)", point:"số điểm hiện tại"}],
+  Promotion_Redeem:["Lịch sử cộng / trừ điểm. XÓA một dòng sẽ xóa luôn Feedback liên quan (trigger delete_feedback).", {code:"→ Promotion.code", point:"điểm", type:"loại (cộng/trừ) "+NOTE, bill_id:"→ Bill.Id (cùng workingdate)"}],
+  Feedback:["Tin nhắn / đánh giá sau mỗi lượt tích điểm.", {promtid:"→ Promotion_Redeem.id", code:"→ Promotion.code", message:"nội dung", upload:"mã upload "+NOTE}],
+  Appointment:["Lịch hẹn.", {Account_Id:"→ Account.Id (-1 = bất kỳ thợ)", Date:"ngày hẹn", Hour:"giờ hẹn", service:"JSON dịch vụ", Name:"tên khách", Phone:"→ Customer.phone", More:"JSON (thời lượng, ghi chú…)", ccheck:"đã check-in "+NOTE}],
+  Request_Service:["Lượt khách check-in / danh sách chờ.", {customer:"tên khách", service:"JSON dịch vụ", ddate:"ngày", num:"số thứ tự trong ngày", hour:"giờ", phone:"→ Customer.phone", option:"JSON cờ (sinh nhật, khách mới, VIP…)"}],
+  Gift:["Gift card đã bán.", {Num:"mã thẻ (duy nhất)", Price:"mệnh giá", signature:"chữ ký (dạng nét vẽ)", option:"JSON (nhân viên bán)"}],
+  Redeem:["Sử dụng / nạp gift card.", {Num:"→ Gift.Num", Price:"số tiền", Type:"loại "+NOTE, bill_id:"→ Bill.Id (cùng WorkingDate), âm = không gắn ticket"}],
+  Shop:["Thông tin tiệm (tên, địa chỉ, giờ mở cửa trong OPTION).", {}],
+  System:["Cấu hình hệ thống POS (turn, máy in, giảm giá, quy tắc điểm…).", {}],
+  Service:["Danh mục dịch vụ và giá: toàn bộ menu nằm trong 1 ô JSON (description).", {description:"JSON menu dịch vụ"}],
+  ServiceCharge:["Các loại phụ phí dịch vụ.", {}],
+  Info:["Thiết bị đã kết nối (máy check-in…).", {}],
+  Previous_Message:["Tin nhắn đã gửi trước đó.", {}],
+  sqlite_sequence:["Bảng nội bộ của SQLite: bộ đếm AUTOINCREMENT. Không nên sửa tay.", {}],
+};
+const CONFIG_TABLES = new Set(["Shop","System","Service","ServiceCharge","Info","Previous_Message","sqlite_sequence"]);
+const DEFAULT_KEYS = {Customer:["phone"], Card_Receipt:["id"], Gift:["Num"], Promotion:["code"], Refund_Receipt:["id"], Info:["name","address"]};
+
+/* ============================ chế độ ứng dụng Windows (.exe) ============================ */
+const NATIVE_TOKEN=new URLSearchParams(location.search).get("t");
+const NATIVE=!!NATIVE_TOKEN;
+if(NATIVE)document.body.classList.add("native");
+async function api(path,body){const r=await fetch(path,{method:"POST",headers:{"X-Token":NATIVE_TOKEN},body});if(!r.ok)throw new Error(await r.text());const ct=r.headers.get("content-type")||"";return ct.includes("json")?r.json():r;}
+const enc=encodeURIComponent;
+function nativeFile(fi){return {name:fi.name,size:fi.size,arrayBuffer:()=>fetch("/api/read?path="+enc(fi.path)+"&t="+NATIVE_TOKEN).then(r=>{if(!r.ok)throw new Error("không đọc được file");return r.arrayBuffer();})};}
+let origPath=null,origStat=null;
+/* ============================ trạng thái ============================ */
+let SQL=null, db=null, origBytes=null, fileName="Nail_Data.db", srcDb=null, srcName="";
+let META={}; // table -> {cols:[{name,type,notnull,dflt,pk}], count, pk:[...], uniques:[[...]], dateCols:Set, jsonCols:Set, numCols:Set, triggers:[]}
+let LOG=[];
+let changedCells=new Set();
+const V={table:null,page:0,size:100,sort:null,dir:"ASC",search:"",filters:{},sel:new Set(),focus:null,total:0};
+
+/* ============================ tiện ích ============================ */
+const $=s=>document.querySelector(s);
+const qi=s=>'"'+String(s).replace(/"/g,'""')+'"';
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const fmtN=n=>Number(n).toLocaleString("vi-VN");
+const fmtB=n=>n>1048576?(n/1048576).toFixed(1)+" MB":(n/1024).toFixed(0)+" KB";
+function q(sql,params){const st=db.prepare(sql);try{if(params)st.bind(params);const rows=[];while(st.step())rows.push(st.get());return {cols:st.getColumnNames(),rows};}finally{st.free();}}
+function q1(sql,params){const r=q(sql,params);return r.rows.length?r.rows[0][0]:null;}
+function qOn(d,sql,params){const st=d.prepare(sql);try{if(params)st.bind(params);const rows=[];while(st.step())rows.push(st.get());return {cols:st.getColumnNames(),rows};}finally{st.free();}}
+function toast(msg,kind){const d=document.createElement("div");d.textContent=msg;if(kind)d.className=kind;$("#toast").appendChild(d);setTimeout(()=>d.remove(),kind==="err"?6000:3200);}
+function busy(on,msg){$("#busy").classList.toggle("on",!!on);if(msg)$("#busyMsg").textContent=msg;}
+const tick=()=>new Promise(r=>setTimeout(r,30));
+function sqlLit(v){if(v===null||v===undefined)return "NULL";if(typeof v==="number")return String(v);if(v instanceof Uint8Array)return "X'"+Array.from(v,b=>b.toString(16).padStart(2,"0")).join("")+"'";return "'"+String(v).replace(/'/g,"''")+"'";}
+function cellText(v){if(v===null||v===undefined)return null;if(v instanceof Uint8Array)return "[BLOB "+v.length+" byte]";return String(v);}
+function ts(){const d=new Date(),p=n=>String(n).padStart(2,"0");return d.getFullYear()+p(d.getMonth()+1)+p(d.getDate())+"-"+p(d.getHours())+p(d.getMinutes());}
+function isEmpty(v){return v===null||v===undefined||(typeof v==="string"&&v.trim()==="");}
+async function download(bytes,name,type){
+  if(NATIVE){try{const r=await api("/api/saveas?name="+enc(name),bytes);if(r.cancel)return null;toast("Đã lưu "+r.path,"ok");return r;}catch(err){toast("Không lưu được: "+err.message,"err");return null;}}
+  const b=new Blob([bytes],{type:type||"application/octet-stream"});const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},4000);}
+function dateExpr(c){const x=qi(c);return `(substr(${x},7,4)||substr(${x},1,2)||substr(${x},4,2)||substr(${x},11))`;}
+
+/* JSON: định dạng/thu gọn mà GIỮ NGUYÊN từng giá trị (không đổi 0.0 thành 0, giữ \/ …) */
+function jsonPretty(s){let out="",ind=0,inS=false,e=false;const nl=()=>"\n"+"  ".repeat(ind);
+  for(let i=0;i<s.length;i++){const c=s[i];
+    if(inS){out+=c;if(e)e=false;else if(c==="\\")e=true;else if(c==='"')inS=false;continue;}
+    if(c==='"'){inS=true;out+=c;}
+    else if(c==="{"||c==="["){let j=i+1;while(j<s.length&&/\s/.test(s[j]))j++;const cl=c==="{"?"}":"]";if(s[j]===cl){out+=c+cl;i=j;}else{ind++;out+=c+nl();}}
+    else if(c==="}"||c==="]"){ind--;out+=nl()+c;}
+    else if(c===","){out+=","+nl();}
+    else if(c===":"){out+=": ";}
+    else if(/\s/.test(c)){}
+    else out+=c;}
+  return out;}
+function jsonMinify(s){let out="",inS=false,e=false;for(const c of s){if(inS){out+=c;if(e)e=false;else if(c==="\\")e=true;else if(c==='"')inS=false;}else if(c==='"'){inS=true;out+=c;}else if(!/\s/.test(c))out+=c;}return out;}
+function looksJson(v){return typeof v==="string"&&v.length>1&&(v[0]==="{"||v[0]==="[")&&(()=>{try{JSON.parse(v);return true;}catch(_){return false;}})();}
+
+/* ============================ mở file ============================ */
+async function ensureSQL(){if(SQL)return SQL;const bin=Uint8Array.from(atob(WASM_B64),c=>c.charCodeAt(0));SQL=await initSqlJs({wasmBinary:bin});return SQL;}
+async function openMain(file,path){
+  busy(true,"Đang đọc "+file.name+" ("+fmtB(file.size)+")…");await tick();
+  try{
+    await ensureSQL();
+    const buf=new Uint8Array(await file.arrayBuffer());
+    const head=new TextDecoder().decode(buf.slice(0,15));
+    if(head!=="SQLite format 3")throw new Error("File này không phải SQLite database.");
+    origBytes=buf.slice();
+    if(db)db.close();
+    db=new SQL.Database(buf);
+    fileName=file.name;LOG=[];changedCells=new Set();
+    origPath=path||null;origStat=path?{size:file.size,mtime:file.mtime}:null;
+    loadMeta();
+    $("#landing").style.display="none";$("#app").classList.add("on");
+    $("#btnOpen2").style.display="";$("#btnExportHdr").style.display="";
+    $("#hdrFile").textContent=(origPath||fileName)+" · "+fmtB(file.size);
+    if(NATIVE)$("#expDir").value=origPath?origPath.replace(/[\\/][^\\/]*$/,""):"";
+    const base=fileName.replace(/\.(db|sqlite3?|)$/i,"");
+    $("#expNew").value=base+"_new_"+ts()+".db";$("#expBak").value=base+"_backup_"+ts()+".db";
+    renderSidebar();renderOverview();renderSchema(null);fillDupTables();updateChg();
+    V.table=null;$("#dataBody").innerHTML='<div class="hint">Chọn một bảng ở cột bên trái.</div>';
+    showTab("overview");
+    toast("Đã mở "+fileName,"ok");
+  }catch(err){console.error(err);toast("Không mở được file: "+err.message,"err");$("#loadMsg").textContent=err.message;}
+  finally{busy(false);}
+}
+function loadMeta(){
+  META={};
+  const tabs=q("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name").rows.map(r=>r[0]);
+  const trig=q("SELECT name,tbl_name,sql FROM sqlite_master WHERE type='trigger'").rows;
+  for(const t of tabs){
+    const cols=q(`PRAGMA table_info(${qi(t)})`).rows.map(r=>({name:r[1],type:r[2]||"",notnull:!!r[3],dflt:r[4],pk:r[5]}));
+    const pk=cols.filter(c=>c.pk).sort((a,b)=>a.pk-b.pk).map(c=>c.name);
+    const uniques=[];
+    for(const ix of q(`PRAGMA index_list(${qi(t)})`).rows){ if(ix[2]){ const cs=q(`PRAGMA index_info(${qi(ix[1])})`).rows.map(r=>r[2]); uniques.push(cs);} }
+    const m={cols,pk,uniques,count:q1(`SELECT count(*) FROM ${qi(t)}`),dateCols:new Set(),jsonCols:new Set(),numCols:new Set(),triggers:trig.filter(x=>x[1].toLowerCase()===t.toLowerCase())};
+    m.intPk = pk.length===1 && /^INTEGER$/i.test(cols.find(c=>c.name===pk[0]).type);
+    // nhận dạng kiểu dữ liệu bằng mẫu
+    if(m.count){
+      const sample=q(`SELECT * FROM ${qi(t)} ORDER BY rowid DESC LIMIT 40`);
+      sample.cols.forEach((c,i)=>{
+        const vals=sample.rows.map(r=>r[i]).filter(v=>v!==null&&v!=="");
+        if(!vals.length)return;
+        if(vals.every(v=>typeof v==="string"&&/^\d{2}\/\d{2}\/\d{4}/.test(v)))m.dateCols.add(c);
+        else if(vals.filter(v=>typeof v==="string"&&(v[0]==="{"||v[0]==="[")).length>=vals.length*.6)m.jsonCols.add(c);
+        if(vals.every(v=>typeof v==="number"))m.numCols.add(c);
+      });
+    }
+    META[t]=m;
+  }
+}
+function updateChg(){const n=LOG.length;const b=$("#hdrChg");b.style.display=n?"":"none";b.textContent=n+" thay đổi chưa xuất";}
+function addLog(e){e.time=new Date().toLocaleTimeString("vi-VN");LOG.push(e);updateChg();renderLog();}
+function refreshCount(t){if(META[t]){META[t].count=q1(`SELECT count(*) FROM ${qi(t)}`);}renderSidebar();}
+
+/* ============================ sidebar ============================ */
+function renderSidebar(){
+  const f=$("#tblSearch").value.trim().toLowerCase();
+  const seen=new Set();let h="";
+  const groups=GROUPS.map(([g,ts])=>[g,ts.filter(t=>META[t])]);
+  const other=Object.keys(META).filter(t=>!GROUPS.some(([,ts])=>ts.includes(t)));
+  if(other.length)groups.push(["Khác",other]);
+  for(const [g,ts] of groups){
+    const list=ts.filter(t=>!f||t.toLowerCase().includes(f));
+    if(!list.length)continue;
+    h+=`<div class="grp">${esc(g)}</div>`;
+    for(const t of list){seen.add(t);h+=`<div class="t${V.table===t?" act":""}" data-t="${esc(t)}"><span>${esc(t)}</span><span class="n">${fmtN(META[t].count)}</span></div>`;}
+  }
+  $("#tblList").innerHTML=h;
+}
+$("#tblList").addEventListener("click",e=>{const el=e.target.closest(".t");if(el)openTable(el.dataset.t);});
+$("#tblSearch").addEventListener("input",renderSidebar);
+
+/* ============================ tabs ============================ */
+function showTab(v){document.querySelectorAll("#tabs button").forEach(b=>b.classList.toggle("act",b.dataset.v===v));document.querySelectorAll(".view").forEach(s=>s.classList.toggle("act",s.id==="v-"+v));if(v==="export")renderExportInfo();if(v==="log")renderLog();}
+$("#tabs").addEventListener("click",e=>{const b=e.target.closest("button");if(b)showTab(b.dataset.v);});
+
+/* ============================ tổng quan ============================ */
+function renderOverview(){
+  const tables=Object.keys(META);const rows=tables.reduce((a,t)=>a+META[t].count,0);
+  let range="";
+  if(META.Bill&&META.Bill.count){const r=q(`SELECT min(${dateExpr("Day")}),max(${dateExpr("Day")}) FROM Bill WHERE Day LIKE '__/__/____%'`).rows[0];const f=s=>s?s.slice(4,6)+"/"+s.slice(6,8)+"/"+s.slice(0,4):"?";range=f(r[0])+" → "+f(r[1]);}
+  const shop=META.Shop&&META.Shop.count?q("SELECT NAME FROM Shop LIMIT 1").rows[0][0]:"";
+  const st=[[tables.length,"bảng"],[fmtN(rows),"dòng dữ liệu"],[fmtB(origBytes.length),"dung lượng file"]];
+  if(range)st.push([range,"khoảng ngày có ticket"]);
+  if(META.Customer)st.push([fmtN(META.Customer.count),"khách hàng"]);
+  if(META.Bill)st.push([fmtN(META.Bill.count),"ticket"]);
+  if(META.Account)st.push([fmtN(META.Account.count),"nhân viên"]);
+  if(shop)st.push([esc(shop),"tên tiệm"]);
+  $("#stats").innerHTML=st.map(([b,s])=>`<div class="stat"><b style="${String(b).length>14?"font-size:15px":""}">${b}</b><span>${s}</span></div>`).join("");
+  renderER();$("#relTable").innerHTML="";$("#relMsg").textContent="";
+}
+function renderER(){
+  const W=200,GAP=60,HH=26,LH=16,PAD=6,TOP=34;
+  const groups=GROUPS.map(([g,ts])=>[g,ts.filter(t=>META[t])]).filter(x=>x[1].length);
+  const other=Object.keys(META).filter(t=>!GROUPS.some(([,ts])=>ts.includes(t)));
+  if(other.length)groups.push(["Khác",other]);
+  const relCols={};for(const r of RELS){(relCols[r.c]=relCols[r.c]||new Set());r.cc.forEach(c=>relCols[r.c].add(c));(relCols[r.p]=relCols[r.p]||new Set());r.pc.forEach(c=>relCols[r.p].add(c));}
+  const pos={};let svgH=0,body="";
+  groups.forEach(([g,ts],gi)=>{
+    const x=20+gi*(W+GAP);let y=TOP;
+    body+=`<text class="gl" x="${x}" y="20">${esc(g)}</text>`;
+    for(const t of ts){
+      const m=META[t];const show=m.cols.filter(c=>c.pk||(relCols[t]&&relCols[t].has(c.name)));
+      const extra=m.cols.length-show.length;
+      const h=HH+PAD+show.length*LH+(extra?LH:0)+PAD;
+      const colY={};
+      let s=`<g class="box" data-t="${esc(t)}"><rect class="b" x="${x}" y="${y}" width="${W}" height="${h}" rx="7"/><rect class="h" x="${x}" y="${y}" width="${W}" height="${HH}" rx="7"/><rect class="h" x="${x}" y="${y+HH-7}" width="${W}" height="7"/>`;
+      s+=`<text class="tn" x="${x+9}" y="${y+17}">${esc(t)}</text><text class="cnt" x="${x+W-8}" y="${y+17}" text-anchor="end">${fmtN(m.count)}</text>`;
+      show.forEach((c,i)=>{const cy=y+HH+PAD+i*LH+12;colY[c.name]=cy-4;const isFk=relCols[t]&&RELS.some(r=>r.c===t&&r.cc.includes(c.name));
+        s+=`<text class="${c.pk?"pk":isFk?"fk":""}" x="${x+9}" y="${cy}">${c.pk?"🔑 ":isFk?"↗ ":"• "}${esc(c.name)}</text><text x="${x+W-8}" y="${cy}" text-anchor="end" style="fill:#999;font-size:10px">${esc(c.type.toLowerCase())}</text>`;});
+      if(extra)s+=`<text x="${x+9}" y="${y+HH+PAD+show.length*LH+12}" style="fill:#999">+ ${extra} cột khác</text>`;
+      s+="</g>";body+=s;pos[t]={x,y,w:W,h,colY,gi};y+=h+16;
+    }
+    svgH=Math.max(svgH,y);
+  });
+  let lines="";
+  RELS.forEach((r,i)=>{const a=pos[r.c],b=pos[r.p];if(!a||!b)return;
+    const ay=a.colY[r.cc[0]]??a.y+13, by=b.colY[r.pc[0]]??b.y+13;
+    let x1,x2,c1,c2;
+    if(a.gi===b.gi){x1=a.x+a.w;x2=b.x+b.w;const o=40+((i*7)%30);c1=x1+o;c2=x2+o;}
+    else if(a.gi<b.gi){x1=a.x+a.w;x2=b.x;const d=Math.max(50,(x2-x1)/2);c1=x1+d;c2=x2-d;}
+    else{x1=a.x;x2=b.x+b.w;const d=Math.max(50,(x1-x2)/2);c1=x1-d;c2=x2+d;}
+    lines+=`<path class="l${r.soft?" soft":""}${r.cascade?" cas":""}" data-a="${esc(r.c)}" data-b="${esc(r.p)}" d="M${x1},${ay} C${c1},${ay} ${c2},${by} ${x2},${by}"><title>${esc(r.c+"."+r.cc.join("+")+" → "+r.p+"."+r.pc.join("+")+" : "+r.label)}</title></path>`;});
+  const totalW=20+groups.length*(W+GAP);
+  $("#er").innerHTML=`<svg width="${totalW}" height="${svgH+10}">${lines}${body}</svg>`;
+  const er=$("#er");
+  er.querySelectorAll(".box").forEach(g=>{
+    g.addEventListener("mouseenter",()=>{const t=g.dataset.t;er.classList.add("hl");const nb=new Set([t]);er.querySelectorAll("path.l").forEach(p=>{const on=p.dataset.a===t||p.dataset.b===t;p.classList.toggle("on",on);if(on){nb.add(p.dataset.a);nb.add(p.dataset.b);}});er.querySelectorAll(".box").forEach(x=>x.classList.toggle("on",nb.has(x.dataset.t)));});
+    g.addEventListener("mouseleave",()=>{er.classList.remove("hl");});
+    g.addEventListener("click",()=>{renderSchema(g.dataset.t);showTab("schema");});
+  });
+}
+$("#btnCheckRel").addEventListener("click",async()=>{
+  busy(true,"Đang kiểm tra quan hệ…");await tick();
+  try{
+    let h='<table class="s"><tr><th>Bảng con → bảng cha</th><th>Ý nghĩa</th><th class="num">Dòng con</th><th class="num">Khớp</th><th class="num">Mồ côi</th><th>Ví dụ giá trị mồ côi</th></tr>';
+    for(const r of RELS){if(!META[r.c]||!META[r.p])continue;
+      if(!r.cc.every(c=>META[r.c].cols.some(x=>x.name===c))||!r.pc.every(c=>META[r.p].cols.some(x=>x.name===c)))continue;
+      const keys=new Set(q(`SELECT ${r.pc.map(qi).join(",")} FROM ${qi(r.p)}`).rows.map(x=>JSON.stringify(x.map(String))));
+      const ch=q(`SELECT ${r.cc.map(qi).join(",")} FROM ${qi(r.c)}`).rows;
+      let ok=0,nul=0;const orph={};
+      for(const x of ch){if(x.some(v=>v===null||v===""))nul++;else if(keys.has(JSON.stringify(x.map(String))))ok++;else{const k=x.join(" / ");orph[k]=(orph[k]||0)+1;}}
+      const no=ch.length-ok-nul;const ex=Object.entries(orph).sort((a,b)=>b[1]-a[1]).slice(0,4).map(([k,n])=>esc(k)+(n>1?` <span class="hint">×${n}</span>`:"")).join(", ");
+      h+=`<tr><td><a href="#" data-open="${esc(r.c)}">${esc(r.c)}</a>.${esc(r.cc.join("+"))} → <a href="#" data-open="${esc(r.p)}">${esc(r.p)}</a>.${esc(r.pc.join("+"))}${r.cascade?' <span class="pill d">xóa dây chuyền</span>':""}</td><td>${esc(r.label)}</td><td class="num">${fmtN(ch.length)}</td><td class="num">${fmtN(ok)}</td><td class="num ${no?"warn":"ok"}">${fmtN(no)}${nul?` <span class="hint">(+${nul} trống)</span>`:""}</td><td class="mono">${ex}</td></tr>`;
+    }
+    $("#relTable").innerHTML=h+"</table>";$("#relMsg").textContent="Xong.";
+  }catch(err){toast(err.message,"err");}finally{busy(false);}
+});
+document.addEventListener("click",e=>{const a=e.target.closest("[data-open]");if(a){e.preventDefault();openTable(a.dataset.open);}});
+
+/* ============================ cấu trúc bảng ============================ */
+function renderSchema(t){
+  const list=Object.keys(META);
+  if(!t){
+    let h='<div class="card"><h2>Tất cả các bảng</h2><table class="s"><tr><th>Bảng</th><th>Nhóm</th><th class="num">Số dòng</th><th class="num">Số cột</th><th>Khóa chính</th><th>Ý nghĩa</th></tr>';
+    for(const [g,ts] of GROUPS)for(const x of ts)if(META[x])h+=`<tr><td><a href="#" data-schema="${esc(x)}">${esc(x)}</a></td><td>${esc(g)}</td><td class="num">${fmtN(META[x].count)}</td><td class="num">${META[x].cols.length}</td><td class="mono">${esc(META[x].pk.join(", ")||"rowid")}</td><td>${esc((DESC[x]||[""])[0])}</td></tr>`;
+    for(const x of list)if(!GROUPS.some(([,ts])=>ts.includes(x)))h+=`<tr><td><a href="#" data-schema="${esc(x)}">${esc(x)}</a></td><td>Khác</td><td class="num">${fmtN(META[x].count)}</td><td class="num">${META[x].cols.length}</td><td class="mono">${esc(META[x].pk.join(", ")||"rowid")}</td><td></td></tr>`;
+    h+='</table></div><div class="card"><h2>Lưu ý quan trọng về file này</h2><ul>'+
+      '<li>Không có khóa ngoại khai báo: sửa / xóa ở một bảng KHÔNG tự cập nhật bảng khác (trừ 2 trigger bên dưới). Xem tab "Tổng quan & sơ đồ" để biết bảng nào nối với bảng nào.</li>'+
+      '<li>Ngày lưu dạng text <code>MM/DD/YYYY</code>, giờ dạng <code>HH:MM</code> hoặc <code>hh:mm AM</code>. Khi sửa hãy giữ đúng định dạng này.</li>'+
+      '<li><b>Bill.Id</b> là số ticket trong ngày, mỗi ngày đánh lại từ 1. Turn / Card_Receipt / Redeem / Promotion_Redeem nối vào Bill bằng (số ticket + ngày).</li>'+
+      '<li>Card_Receipt, Refund_Receipt, Batch lưu tiền bằng <b>cent</b>; Bill, Turn, Employee_Total, Shop_Total lưu bằng <b>đô la</b>.</li>'+
+      '<li>Nhiều cột chứa JSON (Turn.Name, Bill.Note, Service.description, các cột option…). Tool có trình sửa JSON riêng, kiểm tra cú pháp trước khi lưu.</li>'+
+      '<li>Trigger: '+(q("SELECT name,tbl_name FROM sqlite_master WHERE type='trigger'").rows.map(r=>`<code>${esc(r[0])}</code> trên ${esc(r[1])}`).join(", ")||"không có")+'.</li></ul></div>';
+    $("#schemaBody").innerHTML=h;return;
+  }
+  const m=META[t];const d=DESC[t]||["",{}];
+  const sample=m.count?q(`SELECT * FROM ${qi(t)} ORDER BY rowid DESC LIMIT 1`).rows[0]:null;
+  let h=`<div class="row" style="margin-bottom:10px"><button class="small" data-schema="">← Tất cả các bảng</button><button class="small primary" data-open="${esc(t)}">Xem dữ liệu ${esc(t)}</button></div>`;
+  h+=`<div class="card"><h2>${esc(t)} <span class="hint">· ${fmtN(m.count)} dòng · ${m.cols.length} cột</span></h2><p>${esc(d[0])}</p>`;
+  h+='<table class="s"><tr><th>Cột</th><th>Kiểu</th><th>Ràng buộc</th><th>Mặc định</th><th>Ý nghĩa</th><th>Giá trị mẫu (dòng mới nhất)</th></tr>';
+  m.cols.forEach((c,i)=>{const pills=[];if(c.pk)pills.push('<span class="pill pk">khóa chính</span>');if(c.notnull)pills.push('<span class="pill">NOT NULL</span>');if(m.uniques.some(u=>u.length===1&&u[0]===c.name)&&!c.pk)pills.push('<span class="pill u">UNIQUE</span>');if(m.dateCols.has(c.name))pills.push('<span class="pill d">ngày</span>');if(m.jsonCols.has(c.name))pills.push('<span class="pill d">JSON</span>');
+    const sv=sample?cellText(sample[i]):null;
+    h+=`<tr><td class="mono"><b>${esc(c.name)}</b></td><td class="mono">${esc(c.type)}</td><td>${pills.join("")}</td><td class="mono">${esc(c.dflt??"")}</td><td>${esc((d[1]||{})[c.name]||"")}</td><td class="mono" style="max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(sv??"")}">${sv===null?'<span class="hint">NULL</span>':esc(sv.slice(0,120))}</td></tr>`;});
+  h+="</table>";
+  const out=RELS.filter(r=>r.c===t),inn=RELS.filter(r=>r.p===t);
+  if(out.length||inn.length){h+='<h3>Quan hệ</h3><ul>';
+    for(const r of out)h+=`<li><code>${esc(r.cc.join(" + "))}</code> → <a href="#" data-schema="${esc(r.p)}">${esc(r.p)}</a>.<code>${esc(r.pc.join(" + "))}</code>: ${esc(r.label)}${r.soft?" (theo ngày)":""}</li>`;
+    for(const r of inn)h+=`<li><a href="#" data-schema="${esc(r.c)}">${esc(r.c)}</a>.<code>${esc(r.cc.join(" + "))}</code> → <code>${esc(r.pc.join(" + "))}</code>: ${esc(r.label)}${r.cascade?' <span class="pill d">xóa dòng ở đây sẽ xóa dòng con</span>':""}</li>`;
+    h+="</ul>";}
+  if(m.triggers.length)h+='<h3>Trigger</h3>'+m.triggers.map(x=>`<pre class="mono" style="background:#faf9f7;padding:8px;border-radius:6px">${esc(x[2])}</pre>`).join("");
+  const ddl=q1("SELECT sql FROM sqlite_master WHERE name=?",[t]);
+  h+=`<h3>Câu lệnh tạo bảng</h3><pre class="mono" style="background:#faf9f7;padding:8px;border-radius:6px;white-space:pre-wrap">${esc(ddl||"")}</pre></div>`;
+  $("#schemaBody").innerHTML=h;
+}
+document.addEventListener("click",e=>{const a=e.target.closest("[data-schema]");if(a){e.preventDefault();renderSchema(a.dataset.schema||null);showTab("schema");$("#v-schema").scrollTop=0;}});
+
+/* ============================ dữ liệu ============================ */
+function openTable(t,filters){
+  if(!META[t])return;
+  V.table=t;V.page=0;V.sort=null;V.dir="ASC";V.search="";V.filters=filters||{};V.sel=new Set();V.focus=null;
+  renderSidebar();showTab("data");renderData();
+}
+function whereClause(){
+  const m=META[V.table];const w=[],p=[];
+  if(V.search){const s="%"+V.search+"%";w.push("("+m.cols.map(c=>`CAST(${qi(c.name)} AS TEXT) LIKE ?`).join(" OR ")+")");m.cols.forEach(()=>p.push(s));}
+  for(const [c,raw] of Object.entries(V.filters)){const v=String(raw).trim();if(!v)continue;const x=qi(c);
+    if(/^null$/i.test(v))w.push(`${x} IS NULL`);
+    else if(/^!null$/i.test(v))w.push(`${x} IS NOT NULL`);
+    else if(v.startsWith("==")){w.push(`${x} = ?`);p.push(v.slice(2));}
+    else if(v.startsWith("=")){const s=v.slice(1);w.push(`(${x} = ? OR CAST(${x} AS TEXT) = ?)`);p.push(isNaN(s)||s===""?s:Number(s),s);}
+    else if(/^(>=|<=|>|<|!=)/.test(v)){const op=v.match(/^(>=|<=|>|<|!=)/)[1];const s=v.slice(op.length).trim();w.push(`${x} ${op} ?`);p.push(isNaN(s)||s===""?s:Number(s));}
+    else{w.push(`CAST(${x} AS TEXT) LIKE ?`);p.push("%"+v+"%");}}
+  return {sql:w.length?" WHERE "+w.join(" AND "):"",p};
+}
+function renderData(){
+  const t=V.table;if(!t)return;const m=META[t];
+  const {sql:wh,p}=whereClause();
+  V.total=q1(`SELECT count(*) FROM ${qi(t)}${wh}`,p);
+  const pages=Math.max(1,Math.ceil(V.total/V.size));if(V.page>=pages)V.page=pages-1;
+  let ord=" ORDER BY rowid DESC";
+  if(V.sort){ord=` ORDER BY ${m.dateCols.has(V.sort)?dateExpr(V.sort):qi(V.sort)} ${V.dir}, rowid ${V.dir}`;}
+  const r=q(`SELECT rowid AS __rid, * FROM ${qi(t)}${wh}${ord} LIMIT ? OFFSET ?`,[...p,V.size,V.page*V.size]);
+  const hasCascade=m.triggers.length>0;
+  let h=`<div class="toolbar"><b style="font-size:16px">${esc(t)}</b><span class="hint">${fmtN(V.total)} dòng${V.total!==m.count?" (lọc từ "+fmtN(m.count)+")":""}</span>
+    <input id="dSearch" placeholder="Tìm trong mọi cột…" value="${esc(V.search)}" style="width:240px">
+    <button class="small" id="dClear">Bỏ lọc</button>
+    <div class="sp"></div>
+    <button class="small" id="dAdd">+ Thêm dòng</button>
+    <button class="small" id="dDup" ${V.sel.size===1?"":"disabled"}>Nhân bản dòng</button>
+    <button class="small danger" id="dDel" ${V.sel.size?"":"disabled"}>Xóa ${V.sel.size||""} dòng đã chọn</button>
+    <button class="small" data-schema="${esc(t)}">Cấu trúc</button>
+    <button class="small" id="dCsv">Tải CSV</button></div>
+    <div class="hint" style="margin-bottom:6px">Nhấp đúp vào ô để sửa (<span class="kbd">Enter</span> lưu, <span class="kbd">Esc</span> hủy, ô JSON mở trình sửa riêng). Bấm vào một dòng để xem dữ liệu liên quan. Ô lọc: <code>abc</code> chứa · <code>=5</code> bằng · <code>&gt;10</code> · <code>null</code>.${hasCascade?' <span class="warn">⚠ Xóa dòng ở bảng này sẽ xóa luôn dòng ở bảng khác (trigger).</span>':""}</div>`;
+  h+='<div class="gridwrap"><table class="g"><thead><tr><th><input type="checkbox" id="dAll"></th>';
+  for(const c of m.cols){const s=V.sort===c.name?(V.dir==="ASC"?" ▲":" ▼"):"";h+=`<th class="sort" data-sort="${esc(c.name)}">${esc(c.name)}${c.pk?'<span class="pk">PK</span>':""}<span class="ty">${esc(c.type.toLowerCase())}</span>${s}</th>`;}
+  h+='</tr><tr class="f"><th></th>';
+  for(const c of m.cols)h+=`<th><input data-f="${esc(c.name)}" value="${esc(V.filters[c.name]||"")}" placeholder="lọc"></th>`;
+  h+="</tr></thead><tbody>";
+  for(const row of r.rows){const rid=row[0];
+    h+=`<tr data-rid="${rid}" class="${V.sel.has(rid)?"sel":""}${V.focus===rid?" focus":""}"><td><input type="checkbox" class="rs" ${V.sel.has(rid)?"checked":""}></td>`;
+    m.cols.forEach((c,i)=>{const v=row[i+1];const tx=cellText(v);const isJ=m.jsonCols.has(c.name)&&typeof v==="string";const cls=[];if(tx===null)cls.push("null");if(typeof v==="number")cls.push("num");if(isJ)cls.push("json");if(changedCells.has(t+"|"+rid+"|"+c.name))cls.push("chg");
+      h+=`<td class="${cls.join(" ")}" data-c="${i}" title="${esc(tx===null?"NULL":tx.slice(0,600))}">${tx===null?"NULL":esc(tx.slice(0,160))}</td>`;});
+    h+="</tr>";}
+  if(!r.rows.length)h+=`<tr><td colspan="${m.cols.length+1}" class="hint" style="padding:16px">Không có dòng nào.</td></tr>`;
+  h+=`</tbody></table></div><div class="toolbar" style="margin-top:8px"><button class="small" id="dPrev" ${V.page?"":"disabled"}>‹ Trước</button><span>Trang ${V.page+1}/${pages}</span><button class="small" id="dNext" ${V.page<pages-1?"":"disabled"}>Sau ›</button>
+    <select id="dSize">${[50,100,250,500].map(n=>`<option ${n===V.size?"selected":""}>${n}</option>`).join("")}</select><span class="hint">dòng / trang</span></div><div id="relPanel" class="rel"></div>`;
+  $("#dataBody").innerHTML=h;
+  bindData(r);
+  if(V.focus!==null)renderRelated(V.focus);
+}
+function bindData(r){
+  const t=V.table,m=META[t];
+  let st;$("#dSearch").addEventListener("input",e=>{clearTimeout(st);st=setTimeout(()=>{V.search=e.target.value;V.page=0;renderData();const i=$("#dSearch");i.focus();i.setSelectionRange(i.value.length,i.value.length);},350);});
+  $("#dClear").onclick=()=>{V.search="";V.filters={};V.page=0;renderData();};
+  document.querySelectorAll("[data-f]").forEach(inp=>inp.addEventListener("keydown",e=>{if(e.key==="Enter"){V.filters[inp.dataset.f]=inp.value;V.page=0;const f=inp.dataset.f;renderData();const n=document.querySelector(`[data-f="${CSS.escape(f)}"]`);if(n){n.focus();n.setSelectionRange(n.value.length,n.value.length);}}}));
+  document.querySelectorAll("th[data-sort]").forEach(th=>th.addEventListener("click",()=>{const c=th.dataset.sort;if(V.sort===c){if(V.dir==="ASC")V.dir="DESC";else{V.sort=null;V.dir="ASC";}}else{V.sort=c;V.dir="ASC";}renderData();}));
+  $("#dPrev").onclick=()=>{V.page--;renderData();};$("#dNext").onclick=()=>{V.page++;renderData();};
+  $("#dSize").onchange=e=>{V.size=+e.target.value;V.page=0;renderData();};
+  $("#dAll").onchange=e=>{r.rows.forEach(x=>e.target.checked?V.sel.add(x[0]):V.sel.delete(x[0]));renderData();};
+  $("#dAdd").onclick=()=>rowForm(t,null);
+  $("#dDup").onclick=()=>rowForm(t,[...V.sel][0]);
+  $("#dDel").onclick=()=>deleteRows(t,[...V.sel]);
+  $("#dCsv").onclick=()=>exportCsv();
+  const tb=document.querySelector("#dataBody tbody");
+  tb.addEventListener("change",e=>{if(e.target.classList.contains("rs")){const rid=+e.target.closest("tr").dataset.rid;e.target.checked?V.sel.add(rid):V.sel.delete(rid);e.target.closest("tr").classList.toggle("sel",e.target.checked);updSelBtns();}});
+  tb.addEventListener("click",e=>{const tr=e.target.closest("tr[data-rid]");if(!tr||e.target.closest("input,textarea"))return;tb.querySelectorAll("tr.focus").forEach(x=>x.classList.remove("focus"));tr.classList.add("focus");V.focus=+tr.dataset.rid;renderRelated(V.focus);});
+  tb.addEventListener("dblclick",e=>{const td=e.target.closest("td[data-c]");if(!td)return;const rid=+td.parentElement.dataset.rid;editCell(td,rid,m.cols[+td.dataset.c]);});
+}
+function updSelBtns(){const n=V.sel.size;$("#dDel").disabled=!n;$("#dDel").textContent="Xóa "+(n||"")+" dòng đã chọn";$("#dDup").disabled=n!==1;}
+function getVal(t,rid,col){return q(`SELECT ${qi(col)} FROM ${qi(t)} WHERE rowid=?`,[rid]).rows[0]?.[0];}
+function coerce(col,s,orig){
+  if(s===null)return null;
+  const ty=(col.type||"").toUpperCase();
+  if(/INT|REAL|NUM|FLOA|DOUB/.test(ty)){if(s.trim()===""){return col.notnull?(orig??0):null;}if(!isNaN(s))return /INT/.test(ty)&&/^-?\d+$/.test(s.trim())?parseInt(s,10):Number(s);}
+  return s;
+}
+function editCell(td,rid,col){
+  const t=V.table,m=META[t];const orig=getVal(t,rid,col.name);
+  if(orig instanceof Uint8Array){toast("Không sửa trực tiếp được dữ liệu BLOB.","err");return;}
+  const s=orig===null?"":String(orig);
+  if(m.jsonCols.has(col.name)||looksJson(s)||s.length>200||s.includes("\n")){jsonModal(t,rid,col,orig);return;}
+  td.innerHTML=`<textarea rows="1">${esc(s)}</textarea>`;const ta=td.querySelector("textarea");ta.focus();ta.select();
+  let done=false;
+  const finish=save=>{if(done)return;done=true;if(save&&ta.value!==s)saveCell(t,rid,col,orig,coerce(col,ta.value,orig));else renderData();};
+  ta.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();finish(true);}else if(e.key==="Escape"){finish(false);}});
+  ta.addEventListener("blur",()=>finish(true));
+}
+function saveCell(t,rid,col,oldV,newV){
+  try{
+    db.run(`UPDATE ${qi(t)} SET ${qi(col.name)}=? WHERE rowid=?`,[newV,rid]);
+    const pkv=META[t].pk.length?META[t].pk.map(p=>getVal(t,rid,p)):[rid];
+    addLog({type:"update",table:t,rowid:rid,col:col.name,old:oldV,new:newV,
+      sql:`UPDATE ${qi(t)} SET ${qi(col.name)}=${sqlLit(newV)} WHERE ${META[t].pk.length?META[t].pk.map((p,i)=>qi(p)+"="+sqlLit(pkv[i])).join(" AND "):"rowid="+rid};`});
+    changedCells.add(t+"|"+rid+"|"+col.name);
+    if(t==="sqlite_sequence"||META[t].jsonCols.size===0){}
+    toast("Đã lưu "+t+"."+col.name,"ok");
+  }catch(err){toast("Lỗi: "+err.message,"err");}
+  renderData();
+}
+function jsonModal(t,rid,col,orig){
+  const s=orig===null?"":String(orig);const isJ=looksJson(s);
+  let pretty=isJ;
+  const body=`<div class="row" style="margin-bottom:6px"><span class="hint">${esc(t)} · rowid ${rid} · cột <b>${esc(col.name)}</b> (${esc(col.type)})</span><div style="flex:1"></div>
+    ${isJ?'<label><input type="checkbox" id="jPretty" checked> Xem dạng định dạng đẹp</label>':""}
+    <label><input type="checkbox" id="jNull" ${orig===null?"checked":""} ${col.notnull?"disabled":""}> NULL</label></div>
+    <textarea class="big" id="jText">${esc(isJ?jsonPretty(s):s)}</textarea><div id="jMsg" class="hint" style="margin-top:6px"></div>`;
+  openModal("Sửa giá trị",body,[["Hủy",closeModal],["Lưu","primary",()=>{
+    if($("#jNull").checked){closeModal();saveCell(t,rid,col,orig,null);return;}
+    let v=$("#jText").value;
+    if(isJ||looksJson(v.trim())){try{JSON.parse(v);}catch(err){$("#jMsg").innerHTML='<span class="bad">JSON không hợp lệ: '+esc(err.message)+"</span>";return;}
+      if(isJ&&pretty)v=jsonMinify(v);}
+    closeModal();if(v===s){renderData();return;}saveCell(t,rid,col,orig,coerce(col,v,orig));}]]);
+  const ta=$("#jText");
+  ta.addEventListener("input",()=>{if(!isJ)return;try{JSON.parse(ta.value);$("#jMsg").innerHTML='<span class="ok">✓ JSON hợp lệ</span>';}catch(err){$("#jMsg").innerHTML='<span class="bad">✗ '+esc(err.message)+"</span>";}});
+  if(isJ)$("#jPretty").onchange=e=>{try{JSON.parse(ta.value);}catch(_){e.target.checked=pretty;toast("Sửa lỗi JSON trước khi đổi chế độ xem","err");return;}pretty=e.target.checked;ta.value=pretty?jsonPretty(jsonMinify(ta.value)):jsonMinify(ta.value);};
+}
+function rowForm(t,copyRid){
+  const m=META[t];const src=copyRid!=null?q(`SELECT * FROM ${qi(t)} WHERE rowid=?`,[copyRid]).rows[0]:null;
+  let h='<div class="hint" style="margin-bottom:8px">Để trống ô khóa chính tự tăng để SQLite tự cấp số. Ô bỏ trống sẽ dùng giá trị mặc định của cột (nếu có), hoặc NULL.</div><div class="form">';
+  m.cols.forEach((c,i)=>{let v=src?cellText(src[i]):"";if(src&&c.pk&&m.intPk)v="";if(src&&m.uniques.some(u=>u.length===1&&u[0]===c.name)&&!c.pk)v=(v||"")+"";
+    const big=v&&(v.length>60||m.jsonCols.has(c.name));
+    h+=`<label>${esc(c.name)}${c.notnull?' <span class="bad">*</span>':""}<br><span class="hint">${esc(c.type)}${c.dflt!=null?" · mặc định "+esc(c.dflt):""}${c.pk?" · PK":""}</span></label>${big?`<textarea data-fc="${i}" rows="3">${esc(v||"")}</textarea>`:`<input data-fc="${i}" value="${esc(v||"")}">`}`;});
+  h+="</div>";
+  if(m.uniques.length)h+=`<p class="hint">Cột phải duy nhất: ${m.uniques.map(u=>u.join("+")).join(", ")}${src?" (nhớ đổi giá trị các cột này khi nhân bản)":""}.</p>`;
+  openModal(src?"Nhân bản dòng · "+t:"Thêm dòng · "+t,h,[["Hủy",closeModal],["Thêm","primary",()=>{
+    const cols=[],vals=[];
+    document.querySelectorAll("[data-fc]").forEach(el=>{const c=m.cols[+el.dataset.fc];const s=el.value;if(s===""&&(c.dflt!=null||(c.pk&&m.intPk)))return;if(s===""&&!c.notnull){cols.push(c.name);vals.push(null);return;}cols.push(c.name);vals.push(coerce(c,s,null));});
+    try{
+      const sql=cols.length?`INSERT INTO ${qi(t)} (${cols.map(qi).join(",")}) VALUES (${cols.map(()=>"?").join(",")})`:`INSERT INTO ${qi(t)} DEFAULT VALUES`;
+      db.run(sql,vals);const rid=q1("SELECT last_insert_rowid()");
+      addLog({type:"insert",table:t,rowid:rid,values:Object.fromEntries(cols.map((c,i)=>[c,vals[i]])),sql:cols.length?`INSERT INTO ${qi(t)} (${cols.map(qi).join(",")}) VALUES (${vals.map(sqlLit).join(",")});`:sql+";"});
+      closeModal();refreshCount(t);V.sort=null;V.page=0;V.focus=rid;renderData();toast("Đã thêm dòng (rowid "+rid+")","ok");
+    }catch(err){toast("Lỗi: "+err.message,"err");}
+  }]]);
+}
+function deleteRows(t,rids){
+  const m=META[t];if(!rids.length)return;
+  let casc="";
+  if(m.triggers.length){
+    const kids=RELS.filter(r=>r.p===t&&r.cascade);
+    const parts=kids.map(r=>{const vals=rids.map(rid=>getVal(t,rid,r.pc[0]));const n=q1(`SELECT count(*) FROM ${qi(r.c)} WHERE ${qi(r.cc[0])} IN (${vals.map(()=>"?").join(",")})`,vals);return `<b>${fmtN(n)}</b> dòng ở <b>${esc(r.c)}</b>`;});
+    casc=`<p class="warn">⚠ Bảng này có trigger: thao tác xóa sẽ tự động xóa thêm ${parts.join(", ")||"dòng ở bảng khác"}.</p>`;}
+  const refs=RELS.filter(r=>r.p===t&&!r.cascade&&!r.soft);
+  let refTxt="";
+  if(refs.length){const parts=[];for(const r of refs){if(!META[r.c])continue;const keys=rids.map(rid=>r.pc.map(c=>getVal(t,rid,c)));let n=0;for(const k of keys.slice(0,500))n+=q1(`SELECT count(*) FROM ${qi(r.c)} WHERE ${r.cc.map(c=>qi(c)+"=?").join(" AND ")}`,k);if(n)parts.push(`${fmtN(n)} dòng ở ${esc(r.c)}`);}
+    if(parts.length)refTxt=`<p class="hint">Lưu ý: vẫn còn ${parts.join(", ")} đang trỏ tới các dòng này; chúng sẽ thành "mồ côi" (không bị xóa).</p>`;}
+  openModal("Xóa dòng",`<p>Xóa <b>${rids.length}</b> dòng khỏi bảng <b>${esc(t)}</b>?</p>${casc}${refTxt}<p class="hint">Giá trị cũ được lưu trong nhật ký thay đổi. File gốc không bị ảnh hưởng cho tới khi bạn xuất.</p>`,[["Hủy",closeModal],["Xóa","primary",()=>{
+    try{
+      db.run("BEGIN");
+      const before={};for(const r of RELS.filter(r=>r.p===t&&r.cascade))before[r.c]=META[r.c].count;
+      for(const rid of rids){const row=q(`SELECT * FROM ${qi(t)} WHERE rowid=?`,[rid]);if(!row.rows.length)continue;
+        const vals=Object.fromEntries(row.cols.map((c,i)=>[c,row.rows[0][i]]));
+        db.run(`DELETE FROM ${qi(t)} WHERE rowid=?`,[rid]);
+        addLog({type:"delete",table:t,rowid:rid,values:vals,sql:`DELETE FROM ${qi(t)} WHERE ${m.pk.length?m.pk.map(p=>qi(p)+"="+sqlLit(vals[p])).join(" AND "):"rowid="+rid};`});}
+      db.run("COMMIT");
+      for(const c of Object.keys(before)){refreshCount(c);}
+      closeModal();V.sel=new Set();V.focus=null;refreshCount(t);renderData();toast("Đã xóa "+rids.length+" dòng","ok");
+    }catch(err){try{db.run("ROLLBACK");}catch(_){}toast("Lỗi: "+err.message,"err");}
+  }]]);
+}
+function renderRelated(rid){
+  const t=V.table;const box=$("#relPanel");if(!box)return;
+  const row=q(`SELECT * FROM ${qi(t)} WHERE rowid=?`,[rid]);if(!row.rows.length){box.innerHTML="";return;}
+  const val=c=>row.rows[0][row.cols.indexOf(c)];
+  let h=`<div class="card"><h2>Dữ liệu liên quan tới dòng rowid ${rid} của ${esc(t)}</h2>`;let any=false;
+  for(const r of RELS){
+    let target,cols,keys,dir;
+    if(r.c===t){target=r.p;cols=r.pc;keys=r.cc.map(val);dir="→ thuộc về";}
+    else if(r.p===t){target=r.c;cols=r.cc;keys=r.pc.map(val);dir="← được tham chiếu bởi";}
+    else continue;
+    if(!META[target]||keys.some(k=>k===null||k===""))continue;
+    const wh=cols.map(c=>`${qi(c)}=?`).join(" AND ");
+    const n=q1(`SELECT count(*) FROM ${qi(target)} WHERE ${wh}`,keys);
+    any=true;
+    const res=n?q(`SELECT * FROM ${qi(target)} WHERE ${wh} LIMIT 20`,keys):null;
+    const filt=JSON.stringify(Object.fromEntries(cols.map((c,i)=>[c,"=="+keys[i]])));
+    h+=`<div class="ritem"><div class="rh"><b>${dir} ${esc(target)}</b><span class="hint">${esc(cols.join(" + "))} = ${esc(keys.join(" / "))} · ${esc(r.label)}</span><span class="${n?"":"warn"}">${n?fmtN(n)+" dòng":"không tìm thấy"}</span>${n?`<button class="small" data-jump='${esc(target)}' data-filt='${esc(filt)}'>Mở trong bảng</button>`:""}</div>`;
+    if(res){const mm=META[target];h+='<div class="relbox"><table class="g"><thead><tr>'+res.cols.map(c=>`<th>${esc(c)}</th>`).join("")+"</tr></thead><tbody>";
+      for(const x of res.rows)h+="<tr>"+x.map((v,i)=>{const tx=cellText(v);return `<td class="${tx===null?"null":""}${typeof v==="number"?" num":""}${mm.jsonCols.has(res.cols[i])?" json":""}" title="${esc(tx??"NULL")}">${tx===null?"NULL":esc(tx.slice(0,80))}</td>`;}).join("")+"</tr>";
+      h+="</tbody></table></div>";}
+    h+="</div>";
+  }
+  if(!any)h+='<div class="hint">Bảng này không có quan hệ đã biết với bảng khác.</div>';
+  box.innerHTML=h+"</div>";
+  box.querySelectorAll("[data-jump]").forEach(b=>b.onclick=()=>openTable(b.dataset.jump,JSON.parse(b.dataset.filt)));
+}
+function exportCsv(){
+  const t=V.table,m=META[t];const {sql:wh,p}=whereClause();
+  const r=q(`SELECT * FROM ${qi(t)}${wh}`,p);
+  const cell=v=>{const s=v===null?"":v instanceof Uint8Array?"":String(v);return /[",\n\r]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;};
+  const csv="\ufeff"+[r.cols.map(cell).join(","),...r.rows.map(x=>x.map(cell).join(","))].join("\r\n");
+  download(new TextEncoder().encode(csv),t+".csv","text/csv");
+}
+
+/* ============================ modal ============================ */
+function openModal(title,body,btns){$("#mTitle").textContent=title;$("#mBody").innerHTML=body;const f=$("#mFoot");f.innerHTML="";
+  for(const b of btns){const [label,cls,fn]=b.length===2?[b[0],"",b[1]]:b;const el=document.createElement("button");el.textContent=label;if(cls)el.className=cls;el.onclick=fn;f.appendChild(el);}
+  $("#modalBg").classList.add("on");}
+function closeModal(){$("#modalBg").classList.remove("on");}
+$("#mClose").onclick=closeModal;
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&$("#modalBg").classList.contains("on"))closeModal();});
+
+/* ============================ gộp từ file khác ============================ */
+$("#btnSrc").onclick=async()=>{
+  if(!NATIVE){$("#fileSrc").click();return;}
+  try{const fi=await api("/api/open?kind=src");if(fi.cancel)return;if(fi.path===origPath){toast("Đây là chính file đang mở","err");return;}openSrc(nativeFile(fi));}catch(err){toast(err.message,"err");}
+};
+$("#fileSrc").onchange=e=>{const f=e.target.files[0];e.target.value="";if(f)openSrc(f);};
+async function openSrc(f){
+  busy(true,"Đang đọc file nguồn…");await tick();
+  try{await ensureSQL();const buf=new Uint8Array(await f.arrayBuffer());if(new TextDecoder().decode(buf.slice(0,15))!=="SQLite format 3")throw new Error("không phải SQLite");
+    if(srcDb)srcDb.close();srcDb=new SQL.Database(buf);srcName=f.name;$("#srcMsg").textContent=f.name+" · "+fmtB(f.size);renderMergePlan();}
+  catch(err){toast("Không mở được file nguồn: "+err.message,"err");}finally{busy(false);}}
+function srcCols(t){return qOn(srcDb,`PRAGMA table_info(${qi(t)})`).rows.map(r=>r[1]);}
+function topoOrder(tables){const set=new Set(tables),out=[],seen=new Set();const visit=t=>{if(seen.has(t))return;seen.add(t);for(const r of RELS)if(r.c===t&&!r.soft&&set.has(r.p)&&r.p!==t)visit(r.p);out.push(t);};tables.forEach(visit);return out;}
+function renderMergePlan(){
+  const sT=qOn(srcDb,"SELECT name FROM sqlite_master WHERE type='table' ORDER BY name").rows.map(r=>r[0]);
+  const order=topoOrder(sT.filter(t=>META[t]&&t!=="sqlite_sequence"));
+  let h='<table class="s" id="mpTable"><tr><th>Bảng</th><th class="num">Dòng nguồn</th><th class="num">Dòng hiện tại</th><th>Cột</th><th>Khóa so khớp</th><th>Chế độ</th><th class="num">Đã có / mới</th></tr>';
+  for(const t of order){const m=META[t];const sc=srcCols(t);const common=m.cols.map(c=>c.name).filter(c=>sc.includes(c));
+    const missing=sc.filter(c=>!common.includes(c));const n=qOn(srcDb,`SELECT count(*) FROM ${qi(t)}`).rows[0][0];
+    const uniq=m.uniques.filter(u=>!(u.length===m.pk.length&&u.every(x=>m.pk.includes(x))));
+    let key=DEFAULT_KEYS[t]||(uniq.length?uniq[0]:(m.pk.length?m.pk:common));key=key.filter(k=>common.includes(k));if(!key.length)key=common;
+    const mode=CONFIG_TABLES.has(t)||!n?"skip":"insert_new";
+    h+=`<tr data-t="${esc(t)}"><td><b>${esc(t)}</b></td><td class="num">${fmtN(n)}</td><td class="num">${fmtN(m.count)}</td><td class="hint">${common.length} chung${missing.length?`, <span class="warn">${missing.length} chỉ có ở nguồn (bỏ qua): ${esc(missing.join(", "))}</span>`:""}</td>
+      <td><input class="mk" value="${esc(key.join(","))}" style="width:160px" title="Các cột dùng để nhận biết 2 dòng là một. Cách nhau bằng dấu phẩy."></td>
+      <td><select class="mm"><option value="skip" ${mode==="skip"?"selected":""}>Không gộp</option><option value="insert_new" ${mode==="insert_new"?"selected":""}>Chỉ thêm dòng chưa có</option><option value="upsert">Thêm mới + ghi đè dòng trùng</option><option value="append_newid">Thêm tất cả, cấp Id mới</option></select></td><td class="num mres"></td></tr>`;}
+  h+='</table><div class="row" style="margin-top:10px"><button id="btnAnalyze">Phân tích (không thay đổi dữ liệu)</button><button class="primary" id="btnMerge">Thực hiện gộp</button><span class="hint" id="mergeMsg"></span></div>';
+  h+=`<ul class="hint" style="margin-top:10px"><li><b>Chỉ thêm dòng chưa có</b>: dòng nguồn có khóa so khớp đã tồn tại thì bỏ qua; dòng mới được thêm (giữ nguyên Id nếu Id còn trống, nếu Id đã bị dùng thì cấp Id mới).</li><li><b>Ghi đè dòng trùng</b>: như trên, nhưng dòng đã tồn tại sẽ được cập nhật bằng giá trị từ nguồn.</li><li><b>Cấp Id mới</b>: thêm mọi dòng nguồn với Id mới (dùng khi 2 file là 2 bộ dữ liệu khác nhau có Id trùng nhau). Bảng con (Turn, Feedback…) gộp cùng lúc sẽ được nối lại theo Id mới.</li><li>Bảng cấu hình mặc định là "Không gộp". Các bảng được xử lý theo thứ tự cha trước, con sau.</li></ul>`;
+  $("#mergePlan").innerHTML=h;
+  $("#btnAnalyze").onclick=()=>doMerge(true);$("#btnMerge").onclick=()=>doMerge(false);
+}
+async function doMerge(dry){
+  if(!srcDb)return;
+  const plan=[...document.querySelectorAll("#mpTable tr[data-t]")].map(tr=>({t:tr.dataset.t,key:tr.querySelector(".mk").value.split(",").map(s=>s.trim()).filter(Boolean),mode:tr.querySelector(".mm").value,tr}));
+  const active=plan.filter(p=>p.mode!=="skip");
+  if(!active.length){toast("Chưa chọn bảng nào để gộp","err");return;}
+  if(!dry){const txt=active.map(p=>`<li>${esc(p.t)}: ${esc(p.tr.querySelector(".mm").selectedOptions[0].text)} (khóa: ${esc(p.key.join(", "))})</li>`).join("");
+    const ok=await new Promise(res=>openModal("Xác nhận gộp",`<p>Gộp dữ liệu từ <b>${esc(srcName)}</b> vào file đang mở:</p><ul>${txt}</ul><p class="hint">Có thể hủy toàn bộ bằng nút "Hủy mọi thay đổi" ở tab Xuất file.</p>`,[["Hủy",()=>{closeModal();res(false);}],["Gộp","primary",()=>{closeModal();res(true);}]]));if(!ok)return;}
+  busy(true,dry?"Đang phân tích…":"Đang gộp…");await tick();
+  const remap={}; // "Table.col" -> Map(old->new)
+  const summary=[];
+  try{
+    if(!dry)db.run("BEGIN");
+    for(const p of plan){p.tr.querySelector(".mres").textContent="";}
+    for(const p of active){
+      const {t,key,mode}=p;const m=META[t];
+      const sc=srcCols(t);const common=m.cols.map(c=>c.name).filter(c=>sc.includes(c));
+      for(const k of key)if(!common.includes(k))throw new Error(`Bảng ${t}: cột khóa "${k}" không có ở cả 2 file`);
+      const pkc=m.pk.length===1?m.pk[0]:null;
+      // khóa hiện có trong file đích
+      const tgt=q(`SELECT rowid, ${key.map(qi).join(",")}${pkc?","+qi(pkc):""} FROM ${qi(t)}`).rows;
+      const kmap=new Map();for(const x of tgt){const k=JSON.stringify(x.slice(1,1+key.length).map(v=>v===null?null:String(v)));if(!kmap.has(k))kmap.set(k,{rid:x[0],pk:pkc?x[1+key.length]:null});}
+      const pkSet=pkc?new Set(q(`SELECT ${qi(pkc)} FROM ${qi(t)}`).rows.map(x=>String(x[0]))):null;
+      let nextId=pkc&&m.intPk?(q1(`SELECT max(${qi(pkc)}) FROM ${qi(t)}`)||0)+1:null;
+      // các cột FK cần dịch theo remap
+      const fkMaps=RELS.filter(r=>r.c===t&&!r.soft&&r.cc.length===1).map(r=>({col:r.cc[0],map:remap[r.p+"."+r.pc[0]]})).filter(x=>x.map&&common.includes(x.col));
+      const src=qOn(srcDb,`SELECT ${common.map(qi).join(",")} FROM ${qi(t)}`);
+      const ci=c=>common.indexOf(c);
+      const myMap=new Map();remap[t+"."+(pkc||"rowid")]=myMap;
+      let ins=0,upd=0,skip=0,newId=0,relink=0,err=0;
+      const insSt=dry?null:db.prepare(`INSERT OR IGNORE INTO ${qi(t)} (${common.map(qi).join(",")}) VALUES (${common.map(()=>"?").join(",")})`);
+      const updCols=common.filter(c=>!m.pk.includes(c));
+      const updSt=dry||mode!=="upsert"||!updCols.length?null:db.prepare(`UPDATE ${qi(t)} SET ${updCols.map(c=>qi(c)+"=?").join(",")} WHERE rowid=?`);
+      try{
+        for(const row0 of src.rows){
+          const row=row0.slice();
+          for(const fk of fkMaps){const v=row[ci(fk.col)];if(v!==null&&fk.map.has(String(v))){const nv=fk.map.get(String(v));if(String(nv)!==String(v)){row[ci(fk.col)]=nv;relink++;}}}
+          const kv=JSON.stringify(key.map(k=>{const v=row[ci(k)];return v===null?null:String(v);}));
+          const hit=mode==="append_newid"?null:kmap.get(kv);
+          const oldPk=pkc&&common.includes(pkc)?row[ci(pkc)]:null;
+          if(hit){
+            if(pkc&&oldPk!==null)myMap.set(String(oldPk),hit.pk);
+            if(mode==="upsert"&&updSt){const vals=updCols.map(c=>row[ci(c)]);if(!dry){updSt.run([...vals,hit.rid]);}upd++;}else skip++;
+            continue;}
+          // dòng mới
+          if(pkc&&common.includes(pkc)&&m.intPk){
+            const taken=oldPk===null||pkSet.has(String(oldPk));
+            if(mode==="append_newid"||taken){const nid=nextId++;row[ci(pkc)]=nid;if(oldPk!==null)myMap.set(String(oldPk),nid);newId++;}
+            else{myMap.set(String(oldPk),oldPk);if(oldPk>=nextId)nextId=oldPk+1;}
+            pkSet.add(String(row[ci(pkc)]));
+          }else if(pkc&&common.includes(pkc)){ if(pkSet.has(String(oldPk))){skip++;continue;} pkSet.add(String(oldPk)); }
+          if(dry){ins++;kmap.set(kv,{rid:-1,pk:pkc?row[ci(pkc)]:null});continue;}
+          insSt.run(row);
+          if(db.getRowsModified()>0){ins++;const rid=q1("SELECT last_insert_rowid()");kmap.set(kv,{rid,pk:pkc?row[ci(pkc)]:null});}
+          else{skip++;err++;}
+        }
+      }finally{insSt&&insSt.free();updSt&&updSt.free();}
+      const res=`${fmtN(skip)} đã có · ${fmtN(ins)} ${dry?"sẽ thêm":"đã thêm"}${upd?` · ${fmtN(upd)} ${dry?"sẽ ghi đè":"ghi đè"}`:""}${newId?` · ${fmtN(newId)} Id mới`:""}${relink?` · ${fmtN(relink)} nối lại`:""}${err?` · ${err} trùng ràng buộc UNIQUE`:""}`;
+      p.tr.querySelector(".mres").textContent=res;
+      summary.push({table:t,mode,key,inserted:ins,updated:upd,skipped:skip,newIds:newId,relinked:relink,uniqueConflicts:err});
+    }
+    if(!dry){db.run("COMMIT");
+      addLog({type:"merge-file",source:srcName,summary,sql:"-- gộp từ file "+srcName+": "+summary.map(s=>`${s.table} +${s.inserted} ~${s.updated}`).join(", ")});
+      for(const s of summary)refreshCount(s.table);
+      $("#mergeMsg").innerHTML='<span class="ok">Đã gộp xong.</span>';toast("Đã gộp dữ liệu từ "+srcName,"ok");
+      if(V.table)renderData();renderOverview();
+    }else $("#mergeMsg").textContent="Kết quả phân tích ở cột bên phải. Chưa có gì bị thay đổi.";
+  }catch(err){if(!dry)try{db.run("ROLLBACK");}catch(_){}console.error(err);toast("Lỗi khi gộp (đã hoàn tác): "+err.message,"err");}
+  finally{busy(false);}
+}
+
+/* ============================ gộp dòng trùng ============================ */
+function fillDupTables(){
+  const s=$("#dupTable");s.innerHTML=Object.keys(META).filter(t=>t!=="sqlite_sequence").map(t=>`<option ${t==="Customer"?"selected":""}>${esc(t)}</option>`).join("");
+  s.onchange=fillDupCols;fillDupCols();}
+function fillDupCols(){const t=$("#dupTable").value;const m=META[t];const def=(t==="Customer"?["phone"]:t==="Account"?["FirstName","LastName"]:[m.cols.find(c=>!c.pk)?.name]);
+  const s=$("#dupCols");s.innerHTML=m.cols.map(c=>`<option ${def.includes(c.name)?"selected":""}>${esc(c.name)}</option>`).join("");s.size=Math.min(6,m.cols.length);$("#dupResult").innerHTML="";}
+let DUP=null;
+$("#btnDupFind").onclick=()=>{
+  const t=$("#dupTable").value,m=META[t];const keys=[...$("#dupCols").selectedOptions].map(o=>o.value);
+  if(!keys.length){toast("Chọn ít nhất 1 cột khóa","err");return;}
+  const norm=$("#dupCase").checked;
+  const kx=c=>norm?`lower(trim(CAST(${qi(c)} AS TEXT)))`:qi(c);
+  const where=keys.map(c=>`${qi(c)} IS NOT NULL AND trim(CAST(${qi(c)} AS TEXT))<>''`).join(" AND ");
+  const groups=q(`SELECT ${keys.map(kx).join(",")}, count(*) n, group_concat(rowid) FROM ${qi(t)} WHERE ${where} GROUP BY ${keys.map(kx).join(",")} HAVING n>1 ORDER BY n DESC`).rows;
+  const keepMode=$("#dupKeep").value;
+  DUP={t,keys,groups:[]};
+  let h=`<p><b>${fmtN(groups.length)}</b> nhóm trùng (${fmtN(groups.reduce((a,g)=>a+g[keys.length]-1,0))} dòng thừa).</p>`;
+  if(!groups.length){$("#dupResult").innerHTML=h;return;}
+  h+=`<div class="row"><label><input type="checkbox" id="dupAll" checked> Chọn tất cả</label><button class="primary" id="btnDupMerge">Gộp các nhóm đã chọn</button></div>`;
+  const shown=groups.slice(0,300);
+  groups.forEach((g,gi)=>{
+    const rids=String(g[keys.length+1]).split(",").map(Number);
+    const rows=q(`SELECT rowid,* FROM ${qi(t)} WHERE rowid IN (${rids.join(",")}) ORDER BY rowid`);
+    let keep;
+    if(keepMode==="min")keep=rows.rows[0][0];else if(keepMode==="max")keep=rows.rows[rows.rows.length-1][0];
+    else{let best=-1;for(const r of rows.rows){const f=r.slice(1).filter(v=>!isEmpty(v)&&v!=="{}"&&v!=="[]").length;if(f>best){best=f;keep=r[0];}}}
+    DUP.groups.push({rids,keep,rows});
+    if(gi>=shown.length)return;
+    h+=`<div class="dupg"><div class="dh"><input type="checkbox" class="dg" data-g="${gi}" checked><b>${esc(keys.map((k,i)=>k+" = "+g[i]).join(", "))}</b><span class="hint">${rids.length} dòng · giữ rowid <span class="dk">${keep}</span> (bấm vào dòng để đổi)</span></div><div class="db"><table class="g"><thead><tr><th>rowid</th>${rows.cols.slice(1).map(c=>`<th>${esc(c)}</th>`).join("")}</tr></thead><tbody>`;
+    for(const r of rows.rows)h+=`<tr data-g="${gi}" data-rid="${r[0]}" class="${r[0]===keep?"keeper":""}" style="cursor:pointer"><td>${r[0]}</td>${r.slice(1).map(v=>{const tx=cellText(v);return `<td class="${tx===null?"null":""}" title="${esc(tx??"")}">${tx===null?"NULL":esc(tx.slice(0,60))}</td>`;}).join("")}</tr>`;
+    h+="</tbody></table></div></div>";});
+  if(groups.length>shown.length)h+=`<p class="hint">Chỉ hiển thị 300 nhóm đầu; ${fmtN(groups.length-shown.length)} nhóm còn lại vẫn được gộp nếu "Chọn tất cả" được bật.</p>`;
+  $("#dupResult").innerHTML=h;
+  $("#dupAll").onchange=e=>document.querySelectorAll(".dg").forEach(c=>c.checked=e.target.checked);
+  $("#dupResult").querySelectorAll("tr[data-g]").forEach(tr=>tr.onclick=()=>{const gi=+tr.dataset.g;DUP.groups[gi].keep=+tr.dataset.rid;tr.parentElement.querySelectorAll("tr").forEach(x=>x.classList.toggle("keeper",x===tr));tr.closest(".dupg").querySelector(".dk").textContent=tr.dataset.rid;});
+  $("#btnDupMerge").onclick=mergeDups;
+};
+function mergeDups(){
+  const {t,groups}=DUP;const m=META[t];
+  const all=$("#dupAll").checked;const chosen=groups.filter((g,i)=>{const cb=document.querySelector(`.dg[data-g="${i}"]`);return cb?cb.checked:all;});
+  if(!chosen.length){toast("Chưa chọn nhóm nào","err");return;}
+  const fill=$("#dupFill").checked,refs=$("#dupRefs").checked;
+  const refRels=RELS.filter(r=>r.p===t&&!r.soft&&r.pc.length===1&&META[r.c]);
+  const casc=m.triggers.length?'<p class="warn">⚠ Bảng này có trigger xóa dây chuyền; dòng con của các dòng bị xóa sẽ được chuyển sang dòng giữ lại trước khi xóa (nếu bật "Chuyển tham chiếu").</p>':"";
+  openModal("Gộp dòng trùng",`<p>Gộp <b>${chosen.length}</b> nhóm trong <b>${esc(t)}</b>, xóa <b>${chosen.reduce((a,g)=>a+g.rids.length-1,0)}</b> dòng thừa.</p><ul><li>Lấp ô trống: ${fill?"có":"không"}</li><li>Chuyển tham chiếu: ${refs?(refRels.map(r=>r.c+"."+r.cc[0]).join(", ")||"không có bảng nào tham chiếu"):"không"}</li></ul>${casc}`,[["Hủy",closeModal],["Gộp","primary",()=>{
+    closeModal();
+    try{db.run("BEGIN");let del=0,filled=0,moved=0;const details=[];
+      for(const g of chosen){
+        const ci=c=>g.rows.cols.indexOf(c);const keepRow=g.rows.rows.find(r=>r[0]===g.keep);const others=g.rows.rows.filter(r=>r[0]!==g.keep);
+        const changes={};
+        if(fill)for(const c of m.cols){const kv=keepRow[ci(c.name)];if(!isEmpty(kv)&&kv!=="{}")continue;for(const o of others){const ov=o[ci(c.name)];if(!isEmpty(ov)&&ov!=="{}"&&!(m.uniques.some(u=>u.includes(c.name)))){changes[c.name]=ov;break;}}}
+        const ent=Object.entries(changes);
+        if(ent.length){db.run(`UPDATE ${qi(t)} SET ${ent.map(([c])=>qi(c)+"=?").join(",")} WHERE rowid=?`,[...ent.map(e=>e[1]),g.keep]);filled+=ent.length;}
+        if(refs)for(const r of refRels){const kval=keepRow[ci(r.pc[0])];for(const o of others){const ov=o[ci(r.pc[0])];if(ov===null||String(ov)===String(kval))continue;db.run(`UPDATE ${qi(r.c)} SET ${qi(r.cc[0])}=? WHERE ${qi(r.cc[0])}=?`,[kval,ov]);moved+=db.getRowsModified();}}
+        for(const o of others){db.run(`DELETE FROM ${qi(t)} WHERE rowid=?`,[o[0]]);del++;}
+        details.push({keep:g.keep,removed:others.map(o=>Object.fromEntries(g.rows.cols.map((c,i)=>[c,o[i]]))),filled:changes});
+      }
+      db.run("COMMIT");
+      addLog({type:"merge-dup",table:t,keys:DUP.keys,groups:details,sql:`-- gộp ${chosen.length} nhóm trùng trong ${t} theo ${DUP.keys.join("+")}: xóa ${del} dòng, lấp ${filled} ô, chuyển ${moved} tham chiếu`});
+      refreshCount(t);for(const r of refRels)refreshCount(r.c);
+      toast(`Đã gộp: xóa ${del} dòng, lấp ${filled} ô, chuyển ${moved} tham chiếu`,"ok");
+      $("#btnDupFind").click();
+    }catch(err){try{db.run("ROLLBACK");}catch(_){}toast("Lỗi (đã hoàn tác): "+err.message,"err");}
+  }]]);
+}
+
+/* ============================ SQL ============================ */
+function runSql(){
+  const s=$("#sqlText").value.trim();if(!s)return;
+  const t0=performance.now();
+  try{
+    const isRead=/^\s*(select|with|pragma|explain)\b/i.test(s)&&!/;\s*\S/.test(s.replace(/;\s*$/,""));
+    let out="";
+    if(isRead){const r=q(s.replace(/;\s*$/,""));const lim=r.rows.slice(0,1000);
+      out=`<div class="gridwrap"><table class="g"><thead><tr>${r.cols.map(c=>`<th>${esc(c)}</th>`).join("")}</tr></thead><tbody>${lim.map(x=>"<tr>"+x.map(v=>{const tx=cellText(v);return `<td class="${tx===null?"null":""}${typeof v==="number"?" num":""}" title="${esc(tx??"")}">${tx===null?"NULL":esc(tx.slice(0,200))}</td>`;}).join("")+"</tr>").join("")}</tbody></table></div>`;
+      $("#sqlMsg").textContent=`${fmtN(r.rows.length)} dòng${r.rows.length>1000?" (hiển thị 1000)":""} · ${(performance.now()-t0).toFixed(0)} ms`;}
+    else{db.exec(s);const n=db.getRowsModified();
+      addLog({type:"sql",sql:s.endsWith(";")?s:s+";",rows:n});
+      Object.keys(META).forEach(t=>META[t].count=q1(`SELECT count(*) FROM ${qi(t)}`));renderSidebar();
+      if(/\b(create|drop|alter)\b/i.test(s))loadMeta(),renderSidebar(),renderOverview();
+      $("#sqlMsg").textContent=`Đã chạy · ${n} dòng bị ảnh hưởng (câu lệnh cuối) · ${(performance.now()-t0).toFixed(0)} ms`;
+      out="";if(V.table)renderData();}
+    $("#sqlOut").innerHTML=out;
+  }catch(err){$("#sqlMsg").innerHTML='<span class="bad">Lỗi: '+esc(err.message)+"</span>";}
+}
+$("#btnSql").onclick=runSql;
+$("#sqlText").addEventListener("keydown",e=>{if(e.key==="Enter"&&(e.ctrlKey||e.metaKey)){e.preventDefault();runSql();}});
+
+/* ============================ nhật ký ============================ */
+function renderLog(){
+  const el=$("#logList");if(!el)return;
+  if(!LOG.length){el.innerHTML='<div class="hint">Chưa có thay đổi nào.</div>';return;}
+  el.innerHTML=LOG.slice().reverse().map((e,i)=>{let d="";
+    if(e.type==="update")d=`${esc(e.table)} rowid ${e.rowid} · ${esc(e.col)}: ${esc(String(cellText(e.old)??"NULL").slice(0,120))} → ${esc(String(cellText(e.new)??"NULL").slice(0,120))}`;
+    else if(e.type==="insert")d=`${esc(e.table)}: thêm rowid ${e.rowid}`;
+    else if(e.type==="delete")d=`${esc(e.table)}: xóa rowid ${e.rowid}`;
+    else if(e.type==="merge-file")d=`Gộp từ ${esc(e.source)}: `+e.summary.map(s=>`${esc(s.table)} +${s.inserted}${s.updated?" ~"+s.updated:""}`).join(", ");
+    else if(e.type==="merge-dup")d=`Gộp ${e.groups.length} nhóm trùng trong ${esc(e.table)}`;
+    else d=`SQL (${e.rows} dòng)`;
+    return `<div class="logi"><span class="tm">#${LOG.length-i} ${esc(e.time)} [${esc(e.type)}]</span> ${d}\n<span class="hint">${esc(e.sql||"")}</span></div>`;}).join("");
+}
+const logJson=()=>JSON.stringify({file:fileName,exported:new Date().toISOString(),changes:LOG},(k,v)=>v instanceof Uint8Array?"[BLOB "+v.length+" byte]":v,2);
+$("#btnLogSql").onclick=()=>download(new TextEncoder().encode("-- Nhật ký thay đổi cho "+fileName+"\n"+LOG.map(e=>"-- "+e.time+" ["+e.type+"]\n"+(e.sql||"")).join("\n")+"\n"),fileName.replace(/\.db$/i,"")+"_changes_"+ts()+".sql","text/plain");
+$("#btnLogJson").onclick=()=>download(new TextEncoder().encode(logJson()),fileName.replace(/\.db$/i,"")+"_changes_"+ts()+".json","application/json");
+
+/* ============================ xuất file ============================ */
+function renderExportInfo(){
+  const u=LOG.filter(e=>e.type==="update").length,i=LOG.filter(e=>e.type==="insert").length,d=LOG.filter(e=>e.type==="delete").length,o=LOG.length-u-i-d;
+  $("#expInfo").innerHTML=`<p>File đang mở: <b>${esc(fileName)}</b> (${fmtB(origBytes.length)}). Thay đổi: <b>${LOG.length}</b> (${u} sửa ô, ${i} thêm dòng, ${d} xóa dòng, ${o} gộp / SQL).</p>${LOG.length?"":'<p class="hint">Chưa có thay đổi nào: file mới sẽ có nội dung giống file gốc.</p>'}`;
+}
+function buildNew(){
+  if($("#expCheck").checked){const r=q("PRAGMA integrity_check").rows.map(x=>x[0]);if(!(r.length===1&&r[0]==="ok"))throw new Error("integrity_check: "+r.slice(0,5).join("; "));}
+  if($("#expVacuum").checked)db.exec("VACUUM");
+  return db.export();
+}
+async function nativeDir(){
+  let d=$("#expDir").value.trim();
+  if(!d){const r=await api("/api/pickdir");if(r.cancel)return null;d=r.dir;$("#expDir").value=d;}
+  return d;}
+async function nativeWrite(dir,name,bytes){return api("/api/write?dir="+enc(dir)+"&name="+enc(name),bytes);}
+async function diskChanged(){
+  if(!NATIVE||!origPath||!origStat)return false;
+  try{const s=await api("/api/stat?path="+enc(origPath));return s.size!==origStat.size||s.mtime!==origStat.mtime;}catch(_){return false;}}
+async function confirmDiskChanged(){
+  if(!(await diskChanged()))return true;
+  return new Promise(res=>openModal("File gốc đã thay đổi trên đĩa",`<p class="warn">⚠ File <b>${esc(origPath)}</b> đã bị chương trình khác (thường là phần mềm POS đang chạy) ghi thêm dữ liệu sau khi bạn mở nó trong tool.</p><p>File mới xuất ra sẽ <b>không có</b> những dữ liệu mới đó. Nên tắt POS, mở lại file trong tool rồi chỉnh sửa lại. Vẫn tiếp tục xuất?</p>`,[["Không xuất",()=>{closeModal();res(false);}],["Vẫn xuất","primary",()=>{closeModal();res(true);}]]));}
+$("#btnExpDir").onclick=async()=>{try{const r=await api("/api/pickdir?dir="+enc($("#expDir").value));if(!r.cancel)$("#expDir").value=r.dir;}catch(err){toast(err.message,"err");}};
+async function nativeExport(which){
+  if(!(await confirmDiskChanged()))return;
+  const dir=await nativeDir();if(!dir)return;
+  busy(true,"Đang tạo file…");await tick();
+  try{const done=[];
+    if(which!=="bak"){const bytes=buildNew();busy(true,"Đang ghi file mới…");await tick();done.push(await nativeWrite(dir,$("#expNew").value||"Nail_Data_new.db",bytes));}
+    if(which!=="new"){busy(true,"Đang ghi file backup…");await tick();done.push(await nativeWrite(dir,$("#expBak").value||"Nail_Data_backup.db",origBytes));}
+    if(which==="both"&&$("#expLog").checked)done.push(await nativeWrite(dir,($("#expNew").value||"Nail_Data_new.db").replace(/\.db$/i,"")+"_changes.json",new TextEncoder().encode(logJson())));
+    $("#expMsg").innerHTML='<p class="ok">Đã lưu:</p><ul>'+done.map(f=>`<li><code>${esc(f.path)}</code> (${fmtB(f.size)})</li>`).join("")+`</ul><button id="btnReveal">Mở thư mục</button>`;
+    $("#btnReveal").onclick=()=>api("/api/reveal?path="+enc(done[0].path));
+    toast("Đã xuất file","ok");
+  }catch(err){toast("Không xuất được: "+err.message,"err");$("#expMsg").innerHTML='<p class="bad">'+esc(err.message)+"</p>";}
+  finally{busy(false);}}
+$("#btnExport").onclick=$("#btnExportHdr").onclick=async()=>{
+  showTab("export");if(NATIVE)return nativeExport("both");busy(true,"Đang tạo file…");await tick();
+  try{const bytes=buildNew();
+    download(bytes,$("#expNew").value||"Nail_Data_new.db");
+    await new Promise(r=>setTimeout(r,700));download(origBytes,$("#expBak").value||"Nail_Data_backup.db");
+    if($("#expLog").checked){await new Promise(r=>setTimeout(r,700));download(new TextEncoder().encode(logJson()),($("#expNew").value||"Nail_Data_new.db").replace(/\.db$/i,"")+"_changes.json","application/json");}
+    $("#expMsg").innerHTML=`<p class="ok">Đã tạo: <b>${esc($("#expNew").value)}</b> (${fmtB(bytes.length)}) và <b>${esc($("#expBak").value)}</b> (${fmtB(origBytes.length)}). Kiểm tra thư mục Downloads.</p>`;
+    toast("Đã xuất file","ok");
+  }catch(err){toast("Không xuất được: "+err.message,"err");$("#expMsg").innerHTML='<p class="bad">'+esc(err.message)+"</p>";}
+  finally{busy(false);}
+};
+$("#btnExpNew").onclick=async()=>{if(NATIVE)return nativeExport("new");busy(true,"Đang tạo file…");await tick();try{download(buildNew(),$("#expNew").value||"Nail_Data_new.db");}catch(err){toast(err.message,"err");}finally{busy(false);}};
+$("#btnExpBak").onclick=()=>NATIVE?nativeExport("bak"):download(origBytes,$("#expBak").value||"Nail_Data_backup.db");
+$("#btnRevert").onclick=()=>openModal("Hủy mọi thay đổi",`<p>Bỏ toàn bộ ${LOG.length} thay đổi và nạp lại bản gốc của <b>${esc(fileName)}</b>?</p>`,[["Không",closeModal],["Hủy thay đổi","primary",()=>{closeModal();db.close();db=new SQL.Database(origBytes.slice());LOG=[];changedCells=new Set();loadMeta();renderSidebar();renderOverview();renderSchema(null);updateChg();renderLog();renderExportInfo();if(V.table&&META[V.table])renderData();toast("Đã quay về bản gốc","ok");}]]);
+
+/* ============================ mở file: sự kiện ============================ */
+async function pickMain(){
+  if(!NATIVE){$("#fileMain").click();return;}
+  try{const fi=await api("/api/open?kind=main");if(fi.cancel)return;const f=nativeFile(fi);f.mtime=fi.mtime;openMain(f,fi.path);}catch(err){toast(err.message,"err");}
+}
+$("#btnOpen").onclick=pickMain;
+$("#btnOpen2").onclick=()=>{if(LOG.length&&!confirm("Có "+LOG.length+" thay đổi chưa xuất. Mở file khác sẽ bỏ các thay đổi này. Tiếp tục?"))return;pickMain();};
+$("#fileMain").onchange=e=>{const f=e.target.files[0];e.target.value="";if(f)openMain(f);};
+const drop=$("#drop");
+["dragenter","dragover"].forEach(ev=>document.addEventListener(ev,e=>{e.preventDefault();drop.classList.add("over");}));
+["dragleave","drop"].forEach(ev=>document.addEventListener(ev,e=>{e.preventDefault();if(ev==="drop"||e.target===drop)drop.classList.remove("over");}));
+document.addEventListener("drop",e=>{const f=e.dataTransfer.files[0];if(!f)return;if(db&&LOG.length&&!confirm("Có thay đổi chưa xuất. Mở file mới?"))return;openMain(f);});
+window.addEventListener("beforeunload",e=>{if(LOG.length){e.preventDefault();e.returnValue="";}});
+</script>
+</body>
+</html>

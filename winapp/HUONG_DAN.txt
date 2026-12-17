@@ -1,0 +1,24 @@
+NAIL DATA STUDIO - HUONG DAN NHANH
+==================================
+
+1. Chay NailDataStudio.exe (khong can cai dat).
+   - Windows co the hien canh bao "Windows protected your PC" vi file chua ky so:
+     bam "More info" -> "Run anyway".
+   - Can Microsoft Edge WebView2 Runtime (co san tren Windows 10/11). Neu may thieu,
+     chuong trinh tu mo giao dien bang trinh duyet mac dinh.
+
+2. Bam "Chon file .db" de mo Nail_Data.db.
+   KHUYEN NGHI: tat phan mem POS truoc khi mo va chinh sua, de khong mat du lieu POS
+   ghi them trong luc ban dang sua. Tool se canh bao neu file goc bi thay doi.
+
+3. Xem / sua / gop du lieu trong cac tab.
+
+4. Tab "Xuat file": chon thu muc (mac dinh la thu muc cua file goc) va bam
+   "Xuat file moi + backup". Tool tao:
+     - Nail_Data_new_<thoi gian>.db     : ban da chinh sua
+     - Nail_Data_backup_<thoi gian>.db  : ban goc, giong het tung byte luc mo
+     - Nail_Data_new_<thoi gian>_changes.json : nhat ky thay doi
+   Tool KHONG BAO GIO ghi de len file goc.
+
+5. Dung file moi tren POS: tat POS, doi ten file moi thanh Nail_Data.db, chep de
+   vao cho cu. Giu file backup o noi an toan.
