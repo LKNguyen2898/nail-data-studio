@@ -701,16 +701,18 @@ function editCell(td,rid,col){
   ta.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();finish(true);}else if(e.key==="Escape"){finish(false);}});
   ta.addEventListener("blur",()=>finish(true));
 }
+// cập nhật 1 ô + ghi nhật ký (dùng chung cho sửa tay và đối chiếu)
+function applyUpdate(t,rid,colName,newV,why){
+  const oldV=getVal(t,rid,colName);
+  db.run(`UPDATE ${qi(t)} SET ${qi(colName)}=? WHERE rowid=?`,[newV,rid]);
+  const pkv=META[t].pk.length?META[t].pk.map(p=>getVal(t,rid,p)):[rid];
+  addLog({type:"update",table:t,rowid:rid,col:colName,old:oldV,new:newV,why,
+    sql:`UPDATE ${qi(t)} SET ${qi(colName)}=${sqlLit(newV)} WHERE ${META[t].pk.length?META[t].pk.map((p,i)=>qi(p)+"="+sqlLit(pkv[i])).join(" AND "):"rowid="+rid};`});
+  changedCells.add(t+"|"+rid+"|"+colName);
+}
 function saveCell(t,rid,col,oldV,newV){
-  try{
-    db.run(`UPDATE ${qi(t)} SET ${qi(col.name)}=? WHERE rowid=?`,[newV,rid]);
-    const pkv=META[t].pk.length?META[t].pk.map(p=>getVal(t,rid,p)):[rid];
-    addLog({type:"update",table:t,rowid:rid,col:col.name,old:oldV,new:newV,
-      sql:`UPDATE ${qi(t)} SET ${qi(col.name)}=${sqlLit(newV)} WHERE ${META[t].pk.length?META[t].pk.map((p,i)=>qi(p)+"="+sqlLit(pkv[i])).join(" AND "):"rowid="+rid};`});
-    changedCells.add(t+"|"+rid+"|"+col.name);
-    if(t==="sqlite_sequence"||META[t].jsonCols.size===0){}
-    toast("Đã lưu "+t+"."+col.name,"ok");
-  }catch(err){toast("Lỗi: "+err.message,"err");}
+  try{applyUpdate(t,rid,col.name,newV);toast("Đã lưu "+t+"."+col.name,"ok");}
+  catch(err){toast("Lỗi: "+err.message,"err");}
   renderData();
 }
 function jsonModal(t,rid,col,orig){
@@ -779,6 +781,7 @@ function renderRelated(rid){
   const row=q(`SELECT * FROM ${qi(t)} WHERE rowid=?`,[rid]);if(!row.rows.length){box.innerHTML="";return;}
   const val=c=>row.rows[0][row.cols.indexOf(c)];
   let h=`<div class="card"><h2>Dữ liệu liên quan tới dòng rowid ${rid} của ${esc(t)}</h2>`;let any=false;
+  if(DAY_COL[t]&&row.cols.includes(DAY_COL[t])){const d=val(DAY_COL[t]);if(d)h+=`<div class="row" style="margin:-4px 0 10px"><button class="${t==="Shop_Total"?"primary":""}" data-recon="${esc(d)}">Đối chiếu tổng ngày ${esc(d)}</button><span class="hint">So Shop_Total (Service, Tip, cash/card expect, Cash, Card…) với Bill, Turn, Card_Receipt, Cashier, Redeem, Batch của ngày này và mở thẳng các dòng cần sửa.</span></div>`;}
   for(const r of RELS){
     let target,cols,keys,dir;
     if(r.c===t){target=r.p;cols=r.pc;keys=r.cc.map(val);dir="→ thuộc về";}
@@ -799,6 +802,116 @@ function renderRelated(rid){
   if(!any)h+='<div class="hint">Bảng này không có quan hệ đã biết với bảng khác.</div>';
   box.innerHTML=h+"</div>";
   box.querySelectorAll("[data-jump]").forEach(b=>b.onclick=()=>openTable(b.dataset.jump,JSON.parse(b.dataset.filt)));
+  box.querySelectorAll("[data-recon]").forEach(b=>b.onclick=()=>reconcileDay(b.dataset.recon));
+}
+
+/* ============================ đối chiếu tổng ngày ============================ */
+// cột ngày làm việc của từng bảng
+const DAY_COL={Shop_Total:"Date",Bill:"Day",Turn:"WorkingDay",Employee_Total:"Date",Card_Receipt:"date",Batch:"workingday",Cashier:"workingday",Redeem:"WorkingDate",Gift:"WorkingDate",Refund_Receipt:"date",Promotion_Redeem:"workingdate"};
+const r2=x=>Math.round((Number(x)||0)*100)/100;
+const money=x=>(Number(x)||0).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
+const hasCols=(t,cols)=>!!META[t]&&cols.every(c=>META[t].cols.some(x=>x.name===c));
+const sumQ=(sql,p)=>Number(q1(sql,p))||0;
+const lk=(t,f,label)=>({t,f,label:label||t});
+// tiền bán gift trong ngày, tách tiền mặt / thẻ (Cashier loại 3, JSON note.pay_detail)
+function giftPay(day){
+  const o={cash:0,card:0,total:0,n:0};if(!hasCols("Cashier",["type","amount","workingday","note"]))return o;
+  for(const [am,note] of q("SELECT amount,note FROM Cashier WHERE type=3 AND workingday=?",[day]).rows){
+    o.total+=Number(am)||0;o.n++;let pd={};try{pd=(JSON.parse(note||"{}").pay_detail)||{};}catch(_){}
+    o.cash+=Number(pd.cash)||0;for(const c of (pd.card||[]))o.card+=Number(c.amount)||0;}
+  return o;
+}
+function computeDay(day){
+  const R={day,st:null,metrics:[],etBad:[],billBad:[]};
+  if(hasCols("Shop_Total",["Date"])){const r=q("SELECT rowid AS __rid,* FROM Shop_Total WHERE Date=? LIMIT 1",[day]);
+    if(r.rows.length){const row=Object.fromEntries(r.cols.map((c,i)=>[c,r.rows[0][i]]));let opt=null;try{opt=JSON.parse(row.option||"{}");}catch(_){}R.st={rid:row.__rid,row,opt,optRaw:row.option};}}
+  const D={WorkingDay:"=="+day},BD={Day:"=="+day};
+  const turn=hasCols("Turn",["WorkingDay","Price","Tip"]),bill=hasCols("Bill",["Day","Cash","Card"]);
+  const T=turn?q("SELECT sum(Price),sum(Tip),sum(supply),count(*) FROM Turn WHERE WorkingDay=?",[day]).rows[0]:[0,0,0,0];
+  const B=bill?q("SELECT sum(Service),sum(Tip),sum(Discount),sum(Cash),sum(Card),sum(Other),sum(Gift),sum(surcharge),count(*) FROM Bill WHERE Day=?",[day]).rows[0]:[];
+  const G=giftPay(day);
+  const red=hasCols("Redeem",["Type","Price","WorkingDate"])?q("SELECT sum(CASE WHEN Type=0 THEN Price END),sum(CASE WHEN Type=1 THEN Price END) FROM Redeem WHERE WorkingDate=?",[day]).rows[0]:[0,0];
+  const cr=hasCols("Card_Receipt",["date","amount","tip","Refund"])?q("SELECT sum(amount+(CASE WHEN tip>0 THEN tip ELSE 0 END))/100.0,count(*) FROM Card_Receipt WHERE date=? AND (Refund=-1 OR Refund=0)",[day]).rows[0]:[0,0];
+  const ba=hasCols("Batch",["workingday","total"])?q("SELECT sum(total)/100.0,count(*) FROM Batch WHERE workingday=?",[day]).rows[0]:[0,0];
+  const cashExp=r2((B[3]||0)+G.cash),cardExp=r2((B[4]||0)+G.card);
+  const S=R.st?R.st.row:{},O=R.st&&R.st.opt?R.st.opt:{};
+  const M=(key,label,kind,cur,calc,links,note)=>R.metrics.push({key,label,kind,cur,calc:r2(calc),links,note});
+  M("Service","Tiền dịch vụ","col",S.Service,T[0],[lk("Turn",D),lk("Bill",BD)],"= tổng Turn.Price trong ngày");
+  M("Tip","Tip","col",S.Tip,T[1],[lk("Turn",D),lk("Employee_Total",{Date:"=="+day})],"= tổng Turn.Tip");
+  M("Discount","Giảm giá","col",S.Discount,B[2],[lk("Bill",BD)],"= tổng Bill.Discount");
+  M("Supply","Supply","col",S.Supply,T[2],[lk("Turn",D)],"= tổng Turn.supply");
+  M("surcharge","Phụ phí thẻ","col",S.surcharge,B[7],[lk("Bill",BD)],"= tổng Bill.surcharge");
+  M("Other","Thu khác","col",S.Other,B[5],[lk("Bill",BD)],"= tổng Bill.Other");
+  M("GiftSold","Bán gift","col",S.GiftSold,red[0],[lk("Redeem",{WorkingDate:"=="+day,Type:"=0"},"Redeem (bán)"),lk("Cashier",{workingday:"=="+day}),lk("Gift",{WorkingDate:"=="+day})],"= tổng Redeem loại 0");
+  M("GiftRedeem","Dùng gift","col",S.GiftRedeem,red[1],[lk("Redeem",{WorkingDate:"=="+day,Type:"=1"},"Redeem (dùng)"),lk("Bill",BD)],"= tổng Redeem loại 1");
+  M("cash_expect","Tiền mặt dự kiến (cash_expect)","opt",O.cash_expect,cashExp,[lk("Bill",BD),lk("Cashier",{workingday:"=="+day})],`= Bill.Cash ${money(B[3])} + gift bán tiền mặt ${money(G.cash)}`);
+  M("card_expect","Tiền thẻ dự kiến (card_expect)","opt",O.card_expect,cardExp,[lk("Bill",BD),lk("Cashier",{workingday:"=="+day}),lk("Card_Receipt",{date:"=="+day})],`= Bill.Card ${money(B[4])} + gift bán bằng thẻ ${money(G.card)}`);
+  M("Cash","Tiền mặt đếm thực tế (Cash)","counted",S.Cash,cashExp,[lk("Bill",BD),lk("Cashier",{workingday:"=="+day})],"số nhân viên nhập khi đóng ngày; thường bằng cash_expect");
+  M("Card","Tiền thẻ thực tế (Card)","counted",S.Card,cr[0],[lk("Card_Receipt",{date:"=="+day}),lk("Batch",{workingday:"=="+day}),lk("Refund_Receipt",{date:"=="+day})],`= tổng giao dịch thẻ chưa hoàn (tiền + tip, ${fmtN(cr[1])} giao dịch)${ba[1]?` · Batch ${money(ba[0])}`:" · chưa chốt Batch"} · card_expect ${money(cardExp)}`);
+  if(R.st){const sv=k=>Number(S[k])||0;
+    const tot=(sv("Service")+sv("Tip")+sv("GiftSold")+sv("surcharge")-sv("Discount")-sv("GiftRedeem"))-(sv("Cash")+sv("Card")+sv("Other"));
+    M("Totall","Chênh lệch cuối ngày (Totall)","col",S.Totall,tot,[],"= (Service + Tip + GiftSold + surcharge − Discount − GiftRedeem) − (Cash + Card + Other), theo số đang lưu ở trên");}
+  if(hasCols("Employee_Total",["Id","Date","Price","Tip","Account_Id"])&&turn)
+    for(const r of q(`SELECT e.rowid,e.Id,e.Account_Id,${hasCols("Account",["FirstName"])?"(SELECT FirstName FROM Account a WHERE a.Id=e.Account_Id)":"''"},e.Price,e.Tip,(SELECT sum(Price) FROM Turn t WHERE t.Total_Id=e.Id),(SELECT sum(Tip) FROM Turn t WHERE t.Total_Id=e.Id),(SELECT count(*) FROM Turn t WHERE t.Total_Id=e.Id) FROM Employee_Total e WHERE e.Date=?`,[day]).rows){
+      const [rid,id,acc,name,p,tp,sp,st,n]=r;if(Math.abs((p||0)-(sp||0))>=0.005||Math.abs((tp||0)-(st||0))>=0.005)R.etBad.push({rid,id,acc,name,p,tp,sp:r2(sp),st:r2(st),n});}
+  if(bill&&turn)
+    for(const r of q(`SELECT b.rowid,b.Id,b.Service,b.Tip,b.Discount,b.Cash,b.Card,b.Other,b.Gift,b.surcharge,(SELECT sum(Price) FROM Turn t WHERE t.Bill_Id=b.Id AND t.WorkingDay=b.Day),(SELECT sum(Tip) FROM Turn t WHERE t.Bill_Id=b.Id AND t.WorkingDay=b.Day) FROM Bill b WHERE b.Day=?`,[day]).rows){
+      const [rid,id,sv,tp,ds,ca,cd,ot,gf,su,ts,tt]=r;const paid=r2((ca||0)+(cd||0)+(ot||0)+(gf||0)),due=r2((sv||0)+(tp||0)+(su||0)-(ds||0));
+      const iss=[];if(Math.abs((sv||0)-(ts||0))>=0.005)iss.push("svc");if(Math.abs((tp||0)-(tt||0))>=0.005)iss.push("tip");if(Math.abs(paid-due)>=0.005)iss.push("pay");
+      if(iss.length)R.billBad.push({rid,id,sv,tp,ts:r2(ts),tt:r2(tt),paid,due,iss});}
+  return R;
+}
+function setOptNumber(raw,key,num){
+  const lit=Number.isInteger(num)?num.toFixed(1):String(num);
+  const re=new RegExp('("'+key+'"\\s*:\\s*)(-?\\d+(?:\\.\\d+)?(?:[eE][-+]?\\d+)?|null|"[^"]*")');
+  if(re.test(raw))return raw.replace(re,(m,a)=>a+lit);
+  return null;
+}
+function reconcileDay(day,keepScroll){
+  const R=computeDay(day);const diff=m=>m.cur===undefined||m.cur===null?true:Math.abs(r2(m.cur)-m.calc)>=0.005;
+  const linkBtns=ls=>ls.map((l,i)=>`<button class="small" data-rl='${esc(JSON.stringify(l))}'>${esc(l.label)}</button>`).join(" ");
+  let h=`<div class="hint" style="margin-bottom:8px">Giá trị <b>tính lại</b> lấy từ các bảng chi tiết của ngày <b>${esc(day)}</b>. Dòng tô vàng là chỗ lệch. Bấm tên bảng để mở đúng các dòng nguồn (đã lọc theo ngày); sửa xong mở lại "Đối chiếu" để kiểm tra. Nút "Cập nhật" ghi giá trị tính lại vào Shop_Total.</div>`;
+  if(!R.st)h+=`<p class="warn">Không có dòng Shop_Total cho ngày ${esc(day)} (ngày chưa đóng hoặc chưa tổng kết). Vẫn kiểm tra được thợ và ticket bên dưới.</p>`;
+  else{
+    const nd=R.metrics.filter(m=>m.kind!=="counted"&&m.key!=="Totall"&&diff(m)&&!(m.kind==="opt"&&(m.cur===undefined))).length;
+    h+=`<div class="row" style="margin-bottom:6px"><b>Shop_Total</b> <span class="hint">rowid ${R.st.rid}</span><div style="flex:1"></div>${nd?`<button class="primary small" id="rcAll">Cập nhật ${nd} số tính toán bị lệch (không đụng Cash/Card đếm thực tế)</button>`:'<span class="ok">✓ Các số tính toán đều khớp</span>'}</div>`;
+    h+='<table class="s"><tr><th>Ô</th><th class="num">Đang lưu</th><th class="num">Tính lại</th><th class="num">Lệch</th><th>Cách tính / ghi chú</th><th>Dòng nguồn</th><th></th></tr>';
+    R.metrics.forEach((m,i)=>{const d=diff(m);const miss=m.kind==="opt"&&m.cur===undefined;
+      h+=`<tr style="${d&&!miss?"background:#fff6d6":""}"><td><b>${esc(m.label)}</b><br><span class="hint mono">${m.kind==="opt"?"option."+esc(m.key):esc(m.key)}</span></td><td class="num">${miss?'<span class="hint">không có</span>':money(m.cur)}</td><td class="num">${money(m.calc)}</td><td class="num ${d&&!miss?"warn":"ok"}">${miss?"":d?money(r2(m.cur)-m.calc):"✓"}</td><td class="hint">${esc(m.note)}</td><td>${linkBtns(m.links)}</td><td>${d&&!miss?`<button class="small" data-rfix="${i}">${m.kind==="counted"?"Đặt = tính lại":"Cập nhật"}</button>`:""}</td></tr>`;});
+    h+="</table>";
+  }
+  h+=`<h3>Tổng ngày của thợ (Employee_Total) lệch với tổng Turn ${R.etBad.length?`<span class="warn">(${R.etBad.length})</span>`:'<span class="ok">✓ khớp</span>'}</h3>`;
+  if(R.etBad.length){h+='<table class="s"><tr><th>Thợ</th><th class="num">Price</th><th class="num">ΣTurn.Price</th><th class="num">Tip</th><th class="num">ΣTurn.Tip</th><th>Dòng nguồn</th><th></th></tr>';
+    R.etBad.forEach((e,i)=>{h+=`<tr><td>${esc(e.name||"")} <span class="hint">#${esc(e.acc)} · ET ${esc(e.id)}</span></td><td class="num">${money(e.p)}</td><td class="num">${money(e.sp)}</td><td class="num">${money(e.tp)}</td><td class="num">${money(e.st)}</td><td>${linkBtns([lk("Turn",{Total_Id:"=="+e.id},`Turn (${e.n})`),lk("Employee_Total",{Id:"=="+e.id},"Employee_Total")])}</td><td><button class="small" data-retfix="${i}">Đặt = ΣTurn</button></td></tr>`;});h+="</table>";}
+  h+=`<h3>Ticket (Bill) bị lệch ${R.billBad.length?`<span class="warn">(${R.billBad.length})</span>`:'<span class="ok">✓ khớp</span>'}</h3>`;
+  if(R.billBad.length){h+='<table class="s"><tr><th>Ticket #</th><th class="num">Service / ΣTurn</th><th class="num">Tip / ΣTurn</th><th class="num">Đã trả / Phải trả</th><th>Vấn đề</th><th>Dòng nguồn</th><th></th></tr>';
+    R.billBad.forEach((b,i)=>{const lab={svc:"Service ≠ tổng Turn",tip:"Tip ≠ tổng Turn",pay:"Cash+Card+Other+Gift ≠ Service+Tip+surcharge−Discount"};
+      h+=`<tr><td><b>#${esc(b.id)}</b></td><td class="num ${b.iss.includes("svc")?"warn":""}">${money(b.sv)} / ${money(b.ts)}</td><td class="num ${b.iss.includes("tip")?"warn":""}">${money(b.tp)} / ${money(b.tt)}</td><td class="num ${b.iss.includes("pay")?"warn":""}">${money(b.paid)} / ${money(b.due)}</td><td class="hint">${b.iss.map(x=>lab[x]).join("; ")}</td><td>${linkBtns([lk("Bill",{Id:"=="+b.id,Day:"=="+day},"Bill"),lk("Turn",{Bill_Id:"=="+b.id,WorkingDay:"=="+day},"Turn"),lk("Card_Receipt",{bill_id:"=="+b.id,date:"=="+day},"Card_Receipt")])}</td><td>${b.iss.some(x=>x!=="pay")?`<button class="small" data-rbfix="${i}">Service/Tip = ΣTurn</button>`:""}</td></tr>`;});
+    h+='</table><p class="hint">Lệch thanh toán (đã trả ≠ phải trả) không tự sửa được vì không biết khách trả bằng gì: mở Bill / Card_Receipt để sửa tay.</p>';}
+  const sc=keepScroll?$("#mBody").scrollTop:0;
+  openModal("Đối chiếu tổng ngày "+day,h,[["Đóng",closeModal]]);
+  $("#modal").style.width="min(1250px,97vw)";$("#mBody").scrollTop=sc;
+  const after=msg=>{toast(msg,"ok");if(V.table)renderData();reconcileDay(day,true);};
+  const fixMetric=m=>{
+    if(m.kind==="opt"){const nr=setOptNumber(R.st.optRaw||"",m.key,m.calc);if(nr===null)throw new Error("không tìm thấy "+m.key+" trong option");applyUpdate("Shop_Total",R.st.rid,"option",nr,"đối chiếu "+day);R.st.optRaw=nr;}
+    else{applyUpdate("Shop_Total",R.st.rid,m.key,m.calc,"đối chiếu "+day);}
+  };
+  document.querySelectorAll("#mBody [data-rl]").forEach(b=>b.onclick=()=>{const l=JSON.parse(b.dataset.rl);closeModal();openTable(l.t,l.f);});
+  document.querySelectorAll("#mBody [data-rfix]").forEach(b=>b.onclick=()=>{const m=R.metrics[+b.dataset.rfix];try{fixMetric(m);
+      if(m.key!=="Totall"){const R2=computeDay(day);const tm=R2.metrics.find(x=>x.key==="Totall");if(tm&&Math.abs(r2(tm.cur)-tm.calc)>=0.005&&Math.abs(r2(R.metrics.find(x=>x.key==="Totall").cur)-R.metrics.find(x=>x.key==="Totall").calc)<0.005)applyUpdate("Shop_Total",R.st.rid,"Totall",tm.calc,"đối chiếu "+day);}
+      after("Đã cập nhật Shop_Total."+m.key);}catch(err){toast("Lỗi: "+err.message,"err");}});
+  const all=$("#rcAll");if(all)all.onclick=()=>{try{db.run("BEGIN");let n=0;
+      for(const m of R.metrics)if(m.kind!=="counted"&&m.key!=="Totall"&&diff(m)&&!(m.kind==="opt"&&m.cur===undefined)){fixMetric(m);n++;}
+      const tm=computeDay(day).metrics.find(x=>x.key==="Totall");if(tm&&Math.abs(r2(tm.cur)-tm.calc)>=0.005){applyUpdate("Shop_Total",R.st.rid,"Totall",tm.calc,"đối chiếu "+day);n++;}
+      db.run("COMMIT");after(`Đã cập nhật ${n} ô của Shop_Total ngày ${day}`);}catch(err){try{db.run("ROLLBACK");}catch(_){}toast("Lỗi: "+err.message,"err");}};
+  document.querySelectorAll("#mBody [data-retfix]").forEach(b=>b.onclick=()=>{const e=R.etBad[+b.dataset.retfix];try{
+      if(Math.abs((e.p||0)-e.sp)>=0.005)applyUpdate("Employee_Total",e.rid,"Price",e.sp,"đối chiếu "+day);
+      if(Math.abs((e.tp||0)-e.st)>=0.005)applyUpdate("Employee_Total",e.rid,"Tip",e.st,"đối chiếu "+day);
+      after("Đã cập nhật Employee_Total "+e.id);}catch(err){toast("Lỗi: "+err.message,"err");}});
+  document.querySelectorAll("#mBody [data-rbfix]").forEach(b=>b.onclick=()=>{const x=R.billBad[+b.dataset.rbfix];try{
+      if(x.iss.includes("svc"))applyUpdate("Bill",x.rid,"Service",x.ts,"đối chiếu "+day);
+      if(x.iss.includes("tip"))applyUpdate("Bill",x.rid,"Tip",x.tt,"đối chiếu "+day);
+      after("Đã cập nhật ticket #"+x.id);}catch(err){toast("Lỗi: "+err.message,"err");}});
 }
 function exportCsv(){
   const t=V.table,m=META[t];const {sql:wh,p}=whereClause();

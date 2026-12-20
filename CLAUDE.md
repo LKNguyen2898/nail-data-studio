@@ -28,3 +28,15 @@ Tool xem / sửa / gộp file `Nail_Data.db` (SQLite của phần mềm POS ti�
 - `TRANSIENT_TABLES` (Account_Temp: hàng chờ thợ trong ngày) mặc định không gộp. `GAP_ADD_TABLES` (Customer): dòng "thiếu giữa chừng" mặc định thêm lại, vì đó thường là khách bị mất chứ không phải bị xóa có chủ ý.
 - **Khôi phục cấu trúc bảng** (`schemaDiffCard` / `fixSchema`): khi cấu trúc bảng ở file đang mở yếu hơn file nguồn (mất PK / NOT NULL / UNIQUE, đổi kiểu cột), bảng được tạo lại theo câu lệnh CREATE của file nguồn rồi chép dữ liệu sang, chuẩn hóa theo định dạng học từ file nguồn (`learnFormats` / `normDate`): cấp id mới cho id NULL hoặc trùng, số→text, ngày kiểu Excel `22-Aug` / `Feb-29` → `MM/DD`, NULL→'' nếu file nguồn dùng rỗng. Có dùng `PRAGMA legacy_alter_table=ON` khi DROP + RENAME; trigger và index được tạo lại.
 - Ca thật (2026-12-20): ở file mới của user, bảng Customer từng bị nhập lại từ Excel/CSV (mất PK, phone thành INTEGER, sinh nhật dạng `22-Aug`, mất 823 khách so với backup). Quy trình đúng: khôi phục cấu trúc → Phân tích → Gộp.
+
+## Đối chiếu tổng ngày (`DAY_COL` / `computeDay` / `reconcileDay`)
+- Mở từ khung "dữ liệu liên quan" khi bấm 1 dòng của Shop_Total (hoặc bảng có trong `DAY_COL`): nút "Đối chiếu tổng ngày".
+- So từng trường Shop_Total (kể cả `option.cash_expect` / `option.card_expect` trong JSON) với giá trị tính lại từ bảng gốc; mỗi dòng có nút mở bảng nguồn đã lọc theo ngày và nút "Cập nhật". Sửa JSON bằng `setOptNumber` (giữ nguyên định dạng gốc). Mọi cập nhật đi qua `applyUpdate` (ghi nhật ký).
+- Công thức (kiểm chứng trên file mẫu 528 ngày):
+  - Service = ΣTurn.Price, Tip = ΣTurn.Tip, Supply = ΣTurn.supply (theo WorkingDay); Other / surcharge / Discount = ΣBill.
+  - GiftSold = ΣRedeem Type=0, GiftRedeem = ΣRedeem Type=1.
+  - cash_expect = ΣBill.Cash + tiền mặt bán gift (Cashier type=3 `note.pay_detail.cash`); card_expect = ΣBill.Card + thẻ bán gift (`pay_detail.card[].amount`).
+  - Card ≈ Σ Card_Receipt (Refund −1/0) (amount + tip>0)/100 ≈ Batch.total.
+  - Totall = (Service+Tip+GiftSold+surcharge−Discount−GiftRedeem) − (Cash+Card+Other).
+  - Cash/Card là số nhân viên đếm & nhập lúc đóng ngày → không tự cập nhật hàng loạt ("Cập nhật tất cả" bỏ qua 2 trường này).
+- Kèm danh sách lệch cấp dưới: Employee_Total.Price/Tip ≠ ΣTurn (nút sửa), Bill.Service/Tip ≠ ΣTurn (nút sửa), Bill thanh toán ≠ tổng phải trả (chỉ có link, sửa tay).
