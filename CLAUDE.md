@@ -17,3 +17,10 @@ Tool xem / sửa / gộp file `Nail_Data.db` (SQLite của phần mềm POS ti�
 - Card_Receipt, Refund_Receipt, Batch lưu tiền bằng cent.
 - Trigger xóa dây chuyền: Employee_Total → Turn, Promotion_Redeem → Feedback.
 - Customer nối với các bảng khác qua `phone`.
+
+## Gộp 2 file (tab "Gộp dữ liệu", hàm `renderMergePlan` / `runMerge` / `showMergeDetail`)
+- Thiết kế cho trường hợp **cùng 1 máy, 2 thời điểm** (user chọn ngày 2026-12-20).
+- Mỗi dòng nguồn được xếp loại: giống hệt / mới (Id > max Id đích) / thiếu giữa chừng (Id ≤ max Id nhưng không có ở đích, coi là đã bị xóa, mặc định bỏ qua) / cùng Id khác nội dung / trùng khóa tự nhiên (`NK_DEFAULT`) giống hoặc khác nội dung.
+- Bản nào mới hơn được xác định bằng ngày Bill lớn nhất; mặc định giữ bản mới hơn khi nội dung khác nhau.
+- Bill trùng (Id + Day) mà khác nội dung → thêm dòng và đánh lại số ticket; các bảng con nối theo (bill_id, ngày) được dịch qua `bmap`. Khóa chính được dịch qua `remap["Bảng.cột"]`.
+- Lựa chọn riêng cho từng dòng nằm trong `MS.ovr[bảng][pk]`.

@@ -364,7 +364,6 @@ const DESC = {
   sqlite_sequence:["Bảng nội bộ của SQLite: bộ đếm AUTOINCREMENT. Không nên sửa tay.", {}],
 };
 const CONFIG_TABLES = new Set(["Shop","System","Service","ServiceCharge","Info","Previous_Message","sqlite_sequence"]);
-const DEFAULT_KEYS = {Customer:["phone"], Card_Receipt:["id"], Gift:["Num"], Promotion:["code"], Refund_Receipt:["id"], Info:["name","address"]};
 
 /* ============================ chế độ ứng dụng Windows (.exe) ============================ */
 const NATIVE_TOKEN=new URLSearchParams(location.search).get("t");
@@ -809,7 +808,7 @@ function exportCsv(){
 function openModal(title,body,btns){$("#mTitle").textContent=title;$("#mBody").innerHTML=body;const f=$("#mFoot");f.innerHTML="";
   for(const b of btns){const [label,cls,fn]=b.length===2?[b[0],"",b[1]]:b;const el=document.createElement("button");el.textContent=label;if(cls)el.className=cls;el.onclick=fn;f.appendChild(el);}
   $("#modalBg").classList.add("on");}
-function closeModal(){$("#modalBg").classList.remove("on");}
+function closeModal(){$("#modalBg").classList.remove("on");$("#modal").style.width="";}
 $("#mClose").onclick=closeModal;
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&$("#modalBg").classList.contains("on"))closeModal();});
 
@@ -826,91 +825,185 @@ async function openSrc(f){
   catch(err){toast("Không mở được file nguồn: "+err.message,"err");}finally{busy(false);}}
 function srcCols(t){return qOn(srcDb,`PRAGMA table_info(${qi(t)})`).rows.map(r=>r[1]);}
 function topoOrder(tables){const set=new Set(tables),out=[],seen=new Set();const visit=t=>{if(seen.has(t))return;seen.add(t);for(const r of RELS)if(r.c===t&&!r.soft&&set.has(r.p)&&r.p!==t)visit(r.p);out.push(t);};tables.forEach(visit);return out;}
+const NK_DEFAULT={Customer:["phone"],Promotion:["code"],Gift:["Num"],Card_Receipt:["id"],Refund_Receipt:["id"],Employee_Total:["Account_Id","Date"],Shop_Total:["Date"],Bill:["Id","Day"],Info:["name","address"]};
+const KIND_LABEL={same:"giống hệt",newer:"mới",gap:"thiếu giữa chừng",conflict:"cùng Id, khác nội dung",nkdup:"trùng khóa, giống nội dung",nkconflict:"trùng khóa, khác nội dung"};
+let MS={res:{},ovr:{},mainNewer:true};
+function maxBillDay(d){try{return qOn(d,`SELECT max(${dateExpr("Day")}), count(*) FROM Bill WHERE Day LIKE '__/__/____%'`).rows[0];}catch(_){return [null,0];}}
+const fmtYmd=s=>s?s.slice(4,6)+"/"+s.slice(6,8)+"/"+s.slice(0,4):"?";
 function renderMergePlan(){
+  MS={res:{},ovr:{},mainNewer:true};
   const sT=qOn(srcDb,"SELECT name FROM sqlite_master WHERE type='table' ORDER BY name").rows.map(r=>r[0]);
   const order=topoOrder(sT.filter(t=>META[t]&&t!=="sqlite_sequence"));
-  let h='<table class="s" id="mpTable"><tr><th>Bảng</th><th class="num">Dòng nguồn</th><th class="num">Dòng hiện tại</th><th>Cột</th><th>Khóa so khớp</th><th>Chế độ</th><th class="num">Đã có / mới</th></tr>';
+  const [mMax,mN]=maxBillDay(db),[sMax,sN]=maxBillDay(srcDb);
+  MS.mainNewer=!sMax||(mMax&&mMax>=sMax);
+  let h=`<div class="card" style="background:#faf9f7"><b>So sánh 2 file</b><table class="s" style="margin-top:6px"><tr><th></th><th>File</th><th class="num">Ticket (Bill)</th><th>Ticket cuối cùng</th></tr>
+    <tr><td>Đang mở</td><td>${esc(origPath||fileName)}</td><td class="num">${fmtN(mN)}</td><td>${fmtYmd(mMax)}</td></tr>
+    <tr><td>Nguồn</td><td>${esc(srcName)}</td><td class="num">${fmtN(sN)}</td><td>${fmtYmd(sMax)}</td></tr></table>
+    <p style="margin:8px 0 0">${MS.mainNewer?`<span class="ok">File đang mở là bản mới hơn (hoặc bằng).</span> Khi cùng một dòng có nội dung khác nhau, mặc định <b>giữ bản đang mở</b>.`:`<span class="warn">⚠ File nguồn mới hơn file đang mở.</span> Khi cùng một dòng có nội dung khác nhau, mặc định <b>lấy bản từ nguồn</b>. Cách làm gọn hơn: mở file mới hơn làm file chính, rồi chọn file cũ làm nguồn.`}</p></div>`;
+  h+='<div style="overflow:auto"><table class="s" id="mpTable"><tr><th><input type="checkbox" id="mpAll"></th><th>Bảng</th><th class="num">Nguồn</th><th class="num">Đang mở</th><th title="Cột dùng để nhận ra cùng một bản ghi dù Id khác nhau">Khóa tự nhiên</th><th>Dòng mới</th><th title="Id nằm trong khoảng Id của file đang mở nhưng không có ở đó: thường là dòng đã bị xóa">Thiếu giữa chừng</th><th>Cùng Id, khác nội dung</th><th>Trùng khóa, khác nội dung</th><th>Kết quả phân tích</th><th></th></tr>';
+  const conf=MS.mainNewer?"keep":"take";
   for(const t of order){const m=META[t];const sc=srcCols(t);const common=m.cols.map(c=>c.name).filter(c=>sc.includes(c));
     const missing=sc.filter(c=>!common.includes(c));const n=qOn(srcDb,`SELECT count(*) FROM ${qi(t)}`).rows[0][0];
-    const uniq=m.uniques.filter(u=>!(u.length===m.pk.length&&u.every(x=>m.pk.includes(x))));
-    let key=DEFAULT_KEYS[t]||(uniq.length?uniq[0]:(m.pk.length?m.pk:common));key=key.filter(k=>common.includes(k));if(!key.length)key=common;
-    const mode=CONFIG_TABLES.has(t)||!n?"skip":"insert_new";
-    h+=`<tr data-t="${esc(t)}"><td><b>${esc(t)}</b></td><td class="num">${fmtN(n)}</td><td class="num">${fmtN(m.count)}</td><td class="hint">${common.length} chung${missing.length?`, <span class="warn">${missing.length} chỉ có ở nguồn (bỏ qua): ${esc(missing.join(", "))}</span>`:""}</td>
-      <td><input class="mk" value="${esc(key.join(","))}" style="width:160px" title="Các cột dùng để nhận biết 2 dòng là một. Cách nhau bằng dấu phẩy."></td>
-      <td><select class="mm"><option value="skip" ${mode==="skip"?"selected":""}>Không gộp</option><option value="insert_new" ${mode==="insert_new"?"selected":""}>Chỉ thêm dòng chưa có</option><option value="upsert">Thêm mới + ghi đè dòng trùng</option><option value="append_newid">Thêm tất cả, cấp Id mới</option></select></td><td class="num mres"></td></tr>`;}
-  h+='</table><div class="row" style="margin-top:10px"><button id="btnAnalyze">Phân tích (không thay đổi dữ liệu)</button><button class="primary" id="btnMerge">Thực hiện gộp</button><span class="hint" id="mergeMsg"></span></div>';
-  h+=`<ul class="hint" style="margin-top:10px"><li><b>Chỉ thêm dòng chưa có</b>: dòng nguồn có khóa so khớp đã tồn tại thì bỏ qua; dòng mới được thêm (giữ nguyên Id nếu Id còn trống, nếu Id đã bị dùng thì cấp Id mới).</li><li><b>Ghi đè dòng trùng</b>: như trên, nhưng dòng đã tồn tại sẽ được cập nhật bằng giá trị từ nguồn.</li><li><b>Cấp Id mới</b>: thêm mọi dòng nguồn với Id mới (dùng khi 2 file là 2 bộ dữ liệu khác nhau có Id trùng nhau). Bảng con (Turn, Feedback…) gộp cùng lúc sẽ được nối lại theo Id mới.</li><li>Bảng cấu hình mặc định là "Không gộp". Các bảng được xử lý theo thứ tự cha trước, con sau.</li></ul>`;
+    const nk=(NK_DEFAULT[t]||[]).filter(k=>common.includes(k));
+    const inc=!CONFIG_TABLES.has(t)&&n>0;
+    const sel=(cls,opts,def)=>`<select class="${cls}">${opts.map(([v,l])=>`<option value="${v}" ${v===def?"selected":""}>${l}</option>`).join("")}</select>`;
+    const confOpts=[["keep","Giữ bản đang mở"],["take","Lấy bản nguồn"],["new","Thêm thành dòng mới"]];
+    h+=`<tr data-t="${esc(t)}"><td><input type="checkbox" class="mi" ${inc?"checked":""}></td><td><b>${esc(t)}</b>${missing.length?`<br><span class="warn hint">${missing.length} cột chỉ có ở nguồn (bỏ qua)</span>`:""}</td><td class="num">${fmtN(n)}</td><td class="num">${fmtN(m.count)}</td>
+      <td><input class="mk" value="${esc(nk.join(","))}" style="width:120px" placeholder="(không)"></td>
+      <td>${sel("mn",[["add","Thêm"],["skip","Bỏ qua"]],"add")}</td>
+      <td>${sel("mg",[["skip","Bỏ qua"],["add","Thêm lại"]],"skip")}</td>
+      <td>${sel("mc",confOpts,conf)}</td>
+      <td>${sel("mx",confOpts,t==="Bill"?"new":conf)}</td>
+      <td class="mres hint" style="min-width:220px"></td><td><button class="small mdet" disabled>Chi tiết</button></td></tr>`;}
+  h+='</table></div><div class="row" style="margin-top:10px"><button id="btnAnalyze">Phân tích (chưa thay đổi dữ liệu)</button><button class="primary" id="btnMerge">Thực hiện gộp</button><span class="hint" id="mergeMsg"></span></div><div id="mergeWarn"></div>';
+  h+=`<ul class="hint" style="margin-top:10px">
+    <li><b>Giống hệt</b>: dòng đã có, nội dung y hệt: luôn bỏ qua.</li>
+    <li><b>Mới</b>: Id lớn hơn mọi Id trong file đang mở: dữ liệu phát sinh sau, mặc định thêm vào.</li>
+    <li><b>Thiếu giữa chừng</b>: Id nằm trong khoảng Id của file đang mở nhưng không có ở đó. Với cùng một máy, gần như chắc chắn dòng này <b>đã bị xóa</b> (ví dụ ticket bị xóa), nên mặc định không thêm lại.</li>
+    <li><b>Cùng Id, khác nội dung</b>: dòng đã được sửa sau đó (điểm tích lũy, tên khách…), hoặc máy đã cài lại nên Id đánh lại từ đầu. Trường hợp cài lại thì chọn "Thêm thành dòng mới".</li>
+    <li><b>Trùng khóa tự nhiên</b>: Id khác nhưng là cùng một bản ghi (cùng SĐT khách, cùng mã thẻ, cùng thợ + ngày, cùng số ticket + ngày…). Với Bill, trùng số ticket trong cùng ngày mà nội dung khác nghĩa là 2 ticket khác nhau, nên mặc định thêm và <b>đánh lại số ticket</b>; Turn, Card_Receipt, Redeem, Promotion_Redeem của ticket đó được nối theo số mới.</li>
+    <li>Khi một dòng cha được cấp Id mới hoặc được gộp vào dòng có sẵn, các dòng con gộp cùng lúc được tự động nối lại. Bảng được xử lý theo thứ tự cha trước, con sau. Bấm "Chi tiết" để xem từng dòng và chọn cách xử lý riêng.</li></ul>`;
   $("#mergePlan").innerHTML=h;
-  $("#btnAnalyze").onclick=()=>doMerge(true);$("#btnMerge").onclick=()=>doMerge(false);
+  $("#mpAll").onchange=e=>document.querySelectorAll("#mpTable .mi").forEach(c=>c.checked=e.target.checked);
+  $("#btnAnalyze").onclick=()=>runMerge(true);$("#btnMerge").onclick=()=>runMerge(false);
+  document.querySelectorAll("#mpTable .mdet").forEach(b=>b.onclick=()=>showMergeDetail(b.closest("tr").dataset.t));
 }
-async function doMerge(dry){
+function readPlan(){
+  return [...document.querySelectorAll("#mpTable tr[data-t]")].map(tr=>({t:tr.dataset.t,tr,inc:tr.querySelector(".mi").checked,
+    key:tr.querySelector(".mk").value.split(",").map(s=>s.trim()).filter(Boolean),
+    newRows:tr.querySelector(".mn").value,gapRows:tr.querySelector(".mg").value,conf:tr.querySelector(".mc").value,nkconf:tr.querySelector(".mx").value}));
+}
+const normV=v=>v===null||v===undefined?null:v instanceof Uint8Array?"blob:"+v.length+":"+Array.from(v.slice(0,64)).join(","):String(v);
+async function runMerge(dry){
   if(!srcDb)return;
-  const plan=[...document.querySelectorAll("#mpTable tr[data-t]")].map(tr=>({t:tr.dataset.t,key:tr.querySelector(".mk").value.split(",").map(s=>s.trim()).filter(Boolean),mode:tr.querySelector(".mm").value,tr}));
-  const active=plan.filter(p=>p.mode!=="skip");
+  const plan=readPlan(),active=plan.filter(p=>p.inc);
   if(!active.length){toast("Chưa chọn bảng nào để gộp","err");return;}
-  if(!dry){const txt=active.map(p=>`<li>${esc(p.t)}: ${esc(p.tr.querySelector(".mm").selectedOptions[0].text)} (khóa: ${esc(p.key.join(", "))})</li>`).join("");
-    const ok=await new Promise(res=>openModal("Xác nhận gộp",`<p>Gộp dữ liệu từ <b>${esc(srcName)}</b> vào file đang mở:</p><ul>${txt}</ul><p class="hint">Có thể hủy toàn bộ bằng nút "Hủy mọi thay đổi" ở tab Xuất file.</p>`,[["Hủy",()=>{closeModal();res(false);}],["Gộp","primary",()=>{closeModal();res(true);}]]));if(!ok)return;}
+  if(!dry){
+    const ok=await new Promise(res=>openModal("Xác nhận gộp",`<p>Gộp dữ liệu từ <b>${esc(srcName)}</b> vào file đang mở, ${active.length} bảng: ${active.map(p=>esc(p.t)).join(", ")}.</p><p class="hint">Nên bấm "Phân tích" và xem kết quả trước. Có thể hủy toàn bộ bằng nút "Hủy mọi thay đổi" ở tab Xuất file.</p>`,[["Hủy",()=>{closeModal();res(false);}],["Gộp","primary",()=>{closeModal();res(true);}]]));
+    if(!ok)return;}
   busy(true,dry?"Đang phân tích…":"Đang gộp…");await tick();
-  const remap={}; // "Table.col" -> Map(old->new)
-  const summary=[];
+  const remap={};const bmap=new Map();const summary=[];const warns=[];
+  for(const p of plan){p.tr.querySelector(".mres").textContent=p.inc?"":"(không gộp)";p.tr.querySelector(".mdet").disabled=true;}
+  MS.res={};
   try{
     if(!dry)db.run("BEGIN");
-    for(const p of plan){p.tr.querySelector(".mres").textContent="";}
     for(const p of active){
-      const {t,key,mode}=p;const m=META[t];
-      const sc=srcCols(t);const common=m.cols.map(c=>c.name).filter(c=>sc.includes(c));
-      for(const k of key)if(!common.includes(k))throw new Error(`Bảng ${t}: cột khóa "${k}" không có ở cả 2 file`);
-      const pkc=m.pk.length===1?m.pk[0]:null;
-      // khóa hiện có trong file đích
-      const tgt=q(`SELECT rowid, ${key.map(qi).join(",")}${pkc?","+qi(pkc):""} FROM ${qi(t)}`).rows;
-      const kmap=new Map();for(const x of tgt){const k=JSON.stringify(x.slice(1,1+key.length).map(v=>v===null?null:String(v)));if(!kmap.has(k))kmap.set(k,{rid:x[0],pk:pkc?x[1+key.length]:null});}
-      const pkSet=pkc?new Set(q(`SELECT ${qi(pkc)} FROM ${qi(t)}`).rows.map(x=>String(x[0]))):null;
-      let nextId=pkc&&m.intPk?(q1(`SELECT max(${qi(pkc)}) FROM ${qi(t)}`)||0)+1:null;
-      // các cột FK cần dịch theo remap
-      const fkMaps=RELS.filter(r=>r.c===t&&!r.soft&&r.cc.length===1).map(r=>({col:r.cc[0],map:remap[r.p+"."+r.pc[0]]})).filter(x=>x.map&&common.includes(x.col));
-      const src=qOn(srcDb,`SELECT ${common.map(qi).join(",")} FROM ${qi(t)}`);
-      const ci=c=>common.indexOf(c);
-      const myMap=new Map();remap[t+"."+(pkc||"rowid")]=myMap;
-      let ins=0,upd=0,skip=0,newId=0,relink=0,err=0;
+      const {t}=p;const m=META[t];busy(true,(dry?"Đang phân tích ":"Đang gộp ")+t+"…");await tick();
+      const sc=srcCols(t);const common=m.cols.map(c=>c.name).filter(c=>sc.includes(c));const ci=c=>common.indexOf(c);
+      const nk=p.key;for(const k of nk)if(!common.includes(k))throw new Error(`Bảng ${t}: cột khóa "${k}" không có ở cả 2 file`);
+      const pkc=m.pk.length===1&&common.includes(m.pk[0])?m.pk[0]:null;const pki=pkc?ci(pkc):-1;
+      const sig=(row,exPk)=>JSON.stringify(row.map((v,i)=>exPk&&i===pki?null:normV(v)));
+      const nkKey=row=>{if(!nk.length)return null;const vs=nk.map(k=>row[ci(k)]);if(vs.some(v=>v===null||String(v).trim()===""))return null;return JSON.stringify(vs.map(String));};
+      // chỉ mục file đang mở
+      const tg=q(`SELECT rowid, ${common.map(qi).join(",")} FROM ${qi(t)}`).rows;
+      const byPk=new Map(),byNk=new Map(),sigSet=new Set();let maxPk0=-Infinity;
+      for(const x of tg){const row=x.slice(1);const e={rid:x[0],row};if(pkc){byPk.set(String(row[pki]),e);if(typeof row[pki]==="number"&&row[pki]>maxPk0)maxPk0=row[pki];}else sigSet.add(sig(row,false));const k=nkKey(row);if(k&&!byNk.has(k))byNk.set(k,e);}
+      let nextId=m.intPk&&pkc?Math.max(0,maxPk0===-Infinity?0:maxPk0)+1:null;
+      // số ticket lớn nhất mỗi ngày (để đánh lại số ticket Bill)
+      const dayMax=new Map();if(t==="Bill")for(const x of tg){const r=x.slice(1);const d=String(r[ci("Day")]),id=Number(r[ci("Id")]);if(!(dayMax.get(d)>=id))dayMax.set(d,id);}
+      // số ticket + ngày bị trùng ngay trong file nguồn: không thể nối lại an toàn
+      const srcDupTicket=new Set();
+      if(t==="Bill"&&common.includes("Id")&&common.includes("Day"))for(const r of qOn(srcDb,`SELECT Id, Day FROM Bill GROUP BY Id, Day HAVING count(*)>1`).rows)srcDupTicket.add(JSON.stringify([String(r[0]),String(r[1])]));
+      if(srcDupTicket.size)warns.push(`<b class="bad">Bill</b>: file nguồn có ${fmtN(srcDupTicket.size)} số ticket bị trùng trong cùng ngày; các ticket này nếu được đánh lại số thì dòng con KHÔNG được nối lại tự động.`);
+      const fkMaps=RELS.filter(r=>r.c===t&&!r.soft&&r.cc.length===1&&common.includes(r.cc[0])&&remap[r.p+"."+r.pc[0]]).map(r=>({i:ci(r.cc[0]),map:remap[r.p+"."+r.pc[0]]}));
+      const billRels=RELS.filter(r=>r.c===t&&r.p==="Bill"&&r.cc.length===2&&r.cc.every(c=>common.includes(c))).map(r=>({i0:ci(r.cc[0]),i1:ci(r.cc[1])}));
+      const myMap=new Map();if(pkc)remap[t+"."+pkc]=myMap;
+      const ovr=MS.ovr[t]||{};
+      const C={same:0,newer:0,gap:0,conflict:0,nkdup:0,nkconflict:0,added:0,updated:0,newIds:0,renum:0,relinked:0,errors:0,skipped:0};
+      const L={newer:[],gap:[],conflict:[],nkconflict:[],errors:[]};const CAP=3000;
       const insSt=dry?null:db.prepare(`INSERT OR IGNORE INTO ${qi(t)} (${common.map(qi).join(",")}) VALUES (${common.map(()=>"?").join(",")})`);
-      const updCols=common.filter(c=>!m.pk.includes(c));
-      const updSt=dry||mode!=="upsert"||!updCols.length?null:db.prepare(`UPDATE ${qi(t)} SET ${updCols.map(c=>qi(c)+"=?").join(",")} WHERE rowid=?`);
+      const updCols=common.filter(c=>c!==pkc);
+      const updSt=dry||!updCols.length?null:db.prepare(`UPDATE ${qi(t)} SET ${updCols.map(c=>qi(c)+"=?").join(",")} WHERE rowid=?`);
+      const src=qOn(srcDb,`SELECT ${common.map(qi).join(",")} FROM ${qi(t)}`);
       try{
         for(const row0 of src.rows){
           const row=row0.slice();
-          for(const fk of fkMaps){const v=row[ci(fk.col)];if(v!==null&&fk.map.has(String(v))){const nv=fk.map.get(String(v));if(String(nv)!==String(v)){row[ci(fk.col)]=nv;relink++;}}}
-          const kv=JSON.stringify(key.map(k=>{const v=row[ci(k)];return v===null?null:String(v);}));
-          const hit=mode==="append_newid"?null:kmap.get(kv);
-          const oldPk=pkc&&common.includes(pkc)?row[ci(pkc)]:null;
-          if(hit){
-            if(pkc&&oldPk!==null)myMap.set(String(oldPk),hit.pk);
-            if(mode==="upsert"&&updSt){const vals=updCols.map(c=>row[ci(c)]);if(!dry){updSt.run([...vals,hit.rid]);}upd++;}else skip++;
-            continue;}
-          // dòng mới
-          if(pkc&&common.includes(pkc)&&m.intPk){
-            const taken=oldPk===null||pkSet.has(String(oldPk));
-            if(mode==="append_newid"||taken){const nid=nextId++;row[ci(pkc)]=nid;if(oldPk!==null)myMap.set(String(oldPk),nid);newId++;}
-            else{myMap.set(String(oldPk),oldPk);if(oldPk>=nextId)nextId=oldPk+1;}
-            pkSet.add(String(row[ci(pkc)]));
-          }else if(pkc&&common.includes(pkc)){ if(pkSet.has(String(oldPk))){skip++;continue;} pkSet.add(String(oldPk)); }
-          if(dry){ins++;kmap.set(kv,{rid:-1,pk:pkc?row[ci(pkc)]:null});continue;}
-          insSt.run(row);
-          if(db.getRowsModified()>0){ins++;const rid=q1("SELECT last_insert_rowid()");kmap.set(kv,{rid,pk:pkc?row[ci(pkc)]:null});}
-          else{skip++;err++;}
+          for(const fk of fkMaps){const v=row[fk.i];if(v!==null&&fk.map.has(String(v))){const nv=fk.map.get(String(v));if(String(nv)!==String(v)){row[fk.i]=nv;C.relinked++;}}}
+          for(const br of billRels){const k=JSON.stringify([String(row[br.i0]),String(row[br.i1])]);if(bmap.has(k)){row[br.i0]=bmap.get(k);C.relinked++;}}
+          const pkv=pkc?row[pki]:null;const pks=pkc?String(pkv):null;
+          const tp=pkc?byPk.get(pks):null;
+          let kind,tgt=null;
+          if(!pkc){kind=sigSet.has(sig(row,false))?"same":"newer";}
+          else if(tp&&sig(tp.row,false)===sig(row,false)){kind="same";tgt=tp;}
+          else{const nh=byNk.get(nkKey(row));
+            if(nh&&nh!==tp){tgt=nh;kind=sig(nh.row,true)===sig(row,true)?"nkdup":"nkconflict";}
+            else if(tp){kind="conflict";tgt=tp;}
+            else kind=(m.intPk&&typeof pkv==="number"&&pkv<=maxPk0)?"gap":"newer";}
+          C[kind]++;
+          let act;
+          if(kind==="same"||kind==="nkdup")act="map";
+          else if(kind==="newer")act=ovr[pks]||p.newRows;
+          else if(kind==="gap")act=ovr[pks]||p.gapRows;
+          else act=ovr[pks]||(kind==="conflict"?p.conf:p.nkconf);
+          if(L[kind]&&L[kind].length<CAP)L[kind].push({pk:pks,src:row0,tgt:tgt?tgt.row:null,act});
+          if(act==="map"||act==="keep"){if(pkc)myMap.set(pks,tgt?tgt.row[pki]:pkv);C.skipped++;continue;}
+          if(act==="skip"){C.skipped++;continue;}
+          if(act==="take"){
+            if(pkc)myMap.set(pks,tgt.row[pki]);
+            if(!dry&&updSt)updSt.run([...updCols.map(c=>row[ci(c)]),tgt.rid]);
+            const nrow=row.slice();if(pkc)nrow[pki]=tgt.row[pki];tgt.row=nrow;C.updated++;continue;}
+          // act = add | new : chèn dòng
+          if(pkc&&m.intPk){
+            const taken=pkv===null||byPk.has(pks);
+            if(act==="new"||taken){const nid=nextId++;row[pki]=nid;C.newIds++;}
+            else if(pkv>=nextId)nextId=pkv+1;
+            myMap.set(pks,row[pki]);
+          }else if(pkc&&byPk.has(pks)){C.errors++;if(L.errors.length<CAP)L.errors.push({pk:pks,src:row0,tgt:null,act,msg:"trùng khóa chính"});continue;}
+          if(t==="Bill"){const d=String(row[ci("Day")]),id=row[ci("Id")];const nkk=nkKey(row);
+            if(nkk&&byNk.has(nkk)){const nt=(dayMax.get(d)||0)+1;const ok=JSON.stringify([String(row0[ci("Id")]),d]);if(!srcDupTicket.has(ok))bmap.set(ok,nt);row[ci("Id")]=nt;C.renum++;}
+            const cur=Number(row[ci("Id")]);if(!(dayMax.get(d)>=cur))dayMax.set(d,cur);}
+          let rid=-1;
+          if(!dry){insSt.run(row);if(db.getRowsModified()===0){C.errors++;if(L.errors.length<CAP)L.errors.push({pk:pks,src:row0,tgt:null,act,msg:"vi phạm ràng buộc UNIQUE"});continue;}rid=q1("SELECT last_insert_rowid()");}
+          C.added++;const e={rid,row};if(pkc)byPk.set(String(row[pki]),e);else sigSet.add(sig(row,false));const k=nkKey(row);if(k&&!byNk.has(k))byNk.set(k,e);
         }
       }finally{insSt&&insSt.free();updSt&&updSt.free();}
-      const res=`${fmtN(skip)} đã có · ${fmtN(ins)} ${dry?"sẽ thêm":"đã thêm"}${upd?` · ${fmtN(upd)} ${dry?"sẽ ghi đè":"ghi đè"}`:""}${newId?` · ${fmtN(newId)} Id mới`:""}${relink?` · ${fmtN(relink)} nối lại`:""}${err?` · ${err} trùng ràng buộc UNIQUE`:""}`;
-      p.tr.querySelector(".mres").textContent=res;
-      summary.push({table:t,mode,key,inserted:ins,updated:upd,skipped:skip,newIds:newId,relinked:relink,uniqueConflicts:err});
+      MS.res[t]={C,L,common,pkc,nk};
+      const parts=[];for(const k of ["same","newer","gap","conflict","nkdup","nkconflict"])if(C[k])parts.push(`${fmtN(C[k])} ${KIND_LABEL[k]}`);
+      const acts=[];if(C.added)acts.push(`${dry?"sẽ thêm":"đã thêm"} ${fmtN(C.added)}`);if(C.updated)acts.push(`${dry?"sẽ ghi đè":"ghi đè"} ${fmtN(C.updated)}`);if(C.newIds)acts.push(`${fmtN(C.newIds)} Id mới`);if(C.renum)acts.push(`${fmtN(C.renum)} ticket đánh lại số`);if(C.relinked)acts.push(`${fmtN(C.relinked)} nối lại`);if(C.errors)acts.push(`<span class="bad">${fmtN(C.errors)} lỗi</span>`);
+      p.tr.querySelector(".mres").innerHTML=(parts.join(" · ")||"không có dòng")+(acts.length?`<br><b>→ ${acts.join(" · ")}</b>`:"<br>→ không thay đổi");
+      p.tr.querySelector(".mdet").disabled=!(L.newer.length||L.gap.length||L.conflict.length||L.nkconflict.length||L.errors.length);
+      if(C.gap&&p.gapRows==="skip")warns.push(`<b>${esc(t)}</b>: ${fmtN(C.gap)} dòng có trong nguồn nhưng không có trong file đang mở (Id nằm giữa), có thể đã bị xóa. Không thêm lại.`);
+      if(C.conflict)warns.push(`<b>${esc(t)}</b>: ${fmtN(C.conflict)} dòng cùng Id nhưng khác nội dung.`);
+      if(C.nkconflict)warns.push(`<b>${esc(t)}</b>: ${fmtN(C.nkconflict)} dòng trùng khóa tự nhiên (${esc(nk.join(" + "))}) nhưng khác nội dung.`);
+      if(C.errors)warns.push(`<b class="bad">${esc(t)}</b>: ${fmtN(C.errors)} dòng không thêm được (trùng ràng buộc UNIQUE).`);
+      summary.push({table:t,settings:{key:nk,newRows:p.newRows,gapRows:p.gapRows,conf:p.conf,nkconf:p.nkconf},counts:C,overrides:Object.keys(ovr).length});
     }
+    $("#mergeWarn").innerHTML=warns.length?`<div class="card" style="margin-top:10px"><b>Cần lưu ý</b><ul>${warns.map(w=>`<li>${w}</li>`).join("")}</ul><span class="hint">Bấm "Chi tiết" ở từng bảng để xem dòng cụ thể và đổi cách xử lý cho riêng dòng đó.</span></div>`:"";
     if(!dry){db.run("COMMIT");
-      addLog({type:"merge-file",source:srcName,summary,sql:"-- gộp từ file "+srcName+": "+summary.map(s=>`${s.table} +${s.inserted} ~${s.updated}`).join(", ")});
+      addLog({type:"merge-file",source:srcName,summary,sql:"-- gộp từ file "+srcName+": "+summary.map(s=>`${s.table} +${s.counts.added} ~${s.counts.updated}`).join(", ")});
       for(const s of summary)refreshCount(s.table);
-      $("#mergeMsg").innerHTML='<span class="ok">Đã gộp xong.</span>';toast("Đã gộp dữ liệu từ "+srcName,"ok");
+      $("#mergeMsg").innerHTML='<span class="ok">Đã gộp xong. Vào tab Xuất file để lưu file mới + backup.</span>';toast("Đã gộp dữ liệu từ "+srcName,"ok");
       if(V.table)renderData();renderOverview();
-    }else $("#mergeMsg").textContent="Kết quả phân tích ở cột bên phải. Chưa có gì bị thay đổi.";
+    }else $("#mergeMsg").textContent="Đây là kết quả phân tích. Chưa có gì bị thay đổi.";
   }catch(err){if(!dry)try{db.run("ROLLBACK");}catch(_){}console.error(err);toast("Lỗi khi gộp (đã hoàn tác): "+err.message,"err");}
   finally{busy(false);}
+}
+function showMergeDetail(t){
+  const R=MS.res[t];if(!R)return;const {L,common,pkc}=R;
+  MS.ovr[t]=MS.ovr[t]||{};const ovr=MS.ovr[t];
+  const confOpts=[["keep","Giữ bản đang mở"],["take","Lấy bản nguồn"],["new","Thêm thành dòng mới"]];
+  const sections=[["conflict","Cùng Id, khác nội dung",confOpts],["nkconflict","Trùng khóa tự nhiên, khác nội dung",confOpts],["gap","Thiếu giữa chừng (có thể đã bị xóa ở file đang mở)",[["skip","Bỏ qua"],["add","Thêm lại"]]],["newer","Dòng mới",[["add","Thêm"],["skip","Bỏ qua"]]],["errors","Không thêm được",null]].filter(s=>L[s[0]].length);
+  const cell=v=>{const tx=cellText(v);return tx===null?'<span class="hint">NULL</span>':esc(tx.slice(0,70));};
+  let h=`<div class="hint" style="margin-bottom:8px">Đổi cách xử lý cho từng dòng, bấm "Lưu lựa chọn", rồi bấm lại "Phân tích" hoặc "Thực hiện gộp". Ô tô vàng là chỗ khác nhau giữa 2 file. Mỗi loại hiển thị tối đa 300 dòng.</div>`;
+  for(const [k,label,opts] of sections){
+    const list=L[k];
+    h+=`<h3>${esc(label)} <span class="hint">(${fmtN(R.C[k==="errors"?"errors":k])} dòng)</span>${opts?` <select class="dAllAct" data-k="${k}"><option value="">Đặt tất cả thành…</option>${opts.map(([v,l])=>`<option value="${v}">${l}</option>`).join("")}</select>`:""}</h3>`;
+    h+=`<div style="overflow:auto;max-height:340px;border:1px solid var(--line);border-radius:8px"><table class="g"><thead><tr>${opts?"<th>Xử lý</th>":"<th>Lý do</th>"}<th>File</th>${common.map(c=>`<th>${esc(c)}</th>`).join("")}</tr></thead><tbody>`;
+    for(const it of list.slice(0,300)){
+      const diff=new Set();if(it.tgt)common.forEach((c,i)=>{if(normV(it.src[i])!==normV(it.tgt[i]))diff.add(i);});
+      const rs=it.tgt?2:1;
+      h+=`<tr>${opts?`<td rowspan="${rs}"><select class="dAct" data-k="${k}" data-pk="${esc(it.pk??"")}">${opts.map(([v,l])=>`<option value="${v}" ${(ovr[it.pk]||it.act)===v?"selected":""}>${l}</option>`).join("")}</select></td>`:`<td rowspan="${rs}" class="bad">${esc(it.msg||"")}</td>`}<td><b>Nguồn</b></td>${it.src.map((v,i)=>`<td class="${diff.has(i)?"chg":""}">${cell(v)}</td>`).join("")}</tr>`;
+      if(it.tgt)h+=`<tr><td class="hint">Đang mở</td>${it.tgt.map((v,i)=>`<td class="${diff.has(i)?"chg":""}">${cell(v)}</td>`).join("")}</tr>`;
+    }
+    h+="</tbody></table></div>";
+  }
+  if(!pkc)h+='<p class="hint">Bảng này không có khóa chính: không đặt được lựa chọn cho từng dòng.</p>';
+  openModal("Chi tiết gộp · "+t,h,[["Đóng",closeModal],["Lưu lựa chọn","primary",()=>{
+    document.querySelectorAll("#mBody .dAllAct").forEach(s=>{if(s.value)for(const it of L[s.dataset.k])if(it.pk!==null)ovr[it.pk]=s.value;});
+    document.querySelectorAll("#mBody .dAct").forEach(s=>{if(s.dataset.pk!=="")ovr[s.dataset.pk]=s.value;});
+    closeModal();toast("Đã lưu lựa chọn cho "+t+". Bấm Phân tích để cập nhật số liệu.","ok");}]]);
+  $("#modal").style.width="min(1200px,96vw)";
+  document.querySelectorAll("#mBody .dAllAct").forEach(s=>s.onchange=()=>{if(!s.value)return;document.querySelectorAll(`#mBody .dAct[data-k="${s.dataset.k}"]`).forEach(x=>x.value=s.value);});
 }
 
 /* ============================ gộp dòng trùng ============================ */
