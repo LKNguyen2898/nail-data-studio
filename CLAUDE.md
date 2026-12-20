@@ -24,3 +24,7 @@ Tool xem / sửa / gộp file `Nail_Data.db` (SQLite của phần mềm POS ti�
 - Bản nào mới hơn được xác định bằng ngày Bill lớn nhất; mặc định giữ bản mới hơn khi nội dung khác nhau.
 - Bill trùng (Id + Day) mà khác nội dung → thêm dòng và đánh lại số ticket; các bảng con nối theo (bill_id, ngày) được dịch qua `bmap`. Khóa chính được dịch qua `remap["Bảng.cột"]`.
 - Lựa chọn riêng cho từng dòng nằm trong `MS.ovr[bảng][pk]`.
+- Bảng không có khóa chính vẫn được so theo khóa tự nhiên (tránh sinh dòng trùng).
+- `TRANSIENT_TABLES` (Account_Temp: hàng chờ thợ trong ngày) mặc định không gộp. `GAP_ADD_TABLES` (Customer): dòng "thiếu giữa chừng" mặc định thêm lại, vì đó thường là khách bị mất chứ không phải bị xóa có chủ ý.
+- **Khôi phục cấu trúc bảng** (`schemaDiffCard` / `fixSchema`): khi cấu trúc bảng ở file đang mở yếu hơn file nguồn (mất PK / NOT NULL / UNIQUE, đổi kiểu cột), bảng được tạo lại theo câu lệnh CREATE của file nguồn rồi chép dữ liệu sang, chuẩn hóa theo định dạng học từ file nguồn (`learnFormats` / `normDate`): cấp id mới cho id NULL hoặc trùng, số→text, ngày kiểu Excel `22-Aug` / `Feb-29` → `MM/DD`, NULL→'' nếu file nguồn dùng rỗng. Có dùng `PRAGMA legacy_alter_table=ON` khi DROP + RENAME; trigger và index được tạo lại.
+- Ca thật (2026-12-20): ở file mới của user, bảng Customer từng bị nhập lại từ Excel/CSV (mất PK, phone thành INTEGER, sinh nhật dạng `22-Aug`, mất 823 khách so với backup). Quy trình đúng: khôi phục cấu trúc → Phân tích → Gộp.

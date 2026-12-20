@@ -364,6 +364,10 @@ const DESC = {
   sqlite_sequence:["Bảng nội bộ của SQLite: bộ đếm AUTOINCREMENT. Không nên sửa tay.", {}],
 };
 const CONFIG_TABLES = new Set(["Shop","System","Service","ServiceCharge","Info","Previous_Message","sqlite_sequence"]);
+// dữ liệu tạm trong ngày (hàng chờ thợ): không nên gộp từ bản cũ
+const TRANSIENT_TABLES = new Set(["Account_Temp"]);
+// bảng mà dòng "thiếu giữa chừng" thường là dữ liệu bị mất chứ không phải bị xóa có chủ ý
+const GAP_ADD_TABLES = new Set(["Customer"]);
 
 /* ============================ chế độ ứng dụng Windows (.exe) ============================ */
 const NATIVE_TOKEN=new URLSearchParams(location.search).get("t");
@@ -830,6 +834,110 @@ const KIND_LABEL={same:"giống hệt",newer:"mới",gap:"thiếu giữa chừng
 let MS={res:{},ovr:{},mainNewer:true};
 function maxBillDay(d){try{return qOn(d,`SELECT max(${dateExpr("Day")}), count(*) FROM Bill WHERE Day LIKE '__/__/____%'`).rows[0];}catch(_){return [null,0];}}
 const fmtYmd=s=>s?s.slice(4,6)+"/"+s.slice(6,8)+"/"+s.slice(0,4):"?";
+/* ---------- so sánh & khôi phục cấu trúc bảng ---------- */
+const normSql=s=>(s||"").replace(/[`"\s]/g,"").toLowerCase();
+function tableInfoOn(d,t){return qOn(d,`PRAGMA table_info(${qi(t)})`).rows.map(r=>({name:r[1],type:(r[2]||"").toUpperCase(),notnull:!!r[3],dflt:r[4],pk:r[5]}));}
+function uniquesOn(d,t){const out=[];for(const ix of qOn(d,`PRAGMA index_list(${qi(t)})`).rows)if(ix[2])out.push(qOn(d,`PRAGMA index_info(${qi(ix[1])})`).rows.map(r=>r[2]).join("+"));return out;}
+function schemaDiffs(t){
+  const a=tableInfoOn(db,t),b=tableInfoOn(srcDb,t),out=[];let weaker=false;
+  const pa=a.filter(c=>c.pk).map(c=>c.name).join("+"),pb=b.filter(c=>c.pk).map(c=>c.name).join("+");
+  if(pa!==pb){out.push(`khóa chính: file đang mở <b>${esc(pa||"không có")}</b>, file nguồn <b>${esc(pb||"không có")}</b>`);if(!pa&&pb)weaker=true;}
+  for(const cb of b){const ca=a.find(c=>c.name===cb.name);if(!ca){out.push(`thiếu cột <b>${esc(cb.name)}</b>`);weaker=true;continue;}
+    if(ca.type!==cb.type){out.push(`cột <b>${esc(cb.name)}</b>: kiểu ${esc(ca.type||"(không)")} thay vì ${esc(cb.type||"(không)")}`);weaker=true;}
+    if(cb.notnull&&!ca.notnull){out.push(`cột <b>${esc(cb.name)}</b>: mất ràng buộc NOT NULL`);weaker=true;}}
+  const ua=uniquesOn(db,t),ub=uniquesOn(srcDb,t);for(const u of ub)if(!ua.includes(u)){out.push(`mất ràng buộc UNIQUE trên <b>${esc(u)}</b>`);weaker=true;}
+  for(const ca of a)if(!b.some(c=>c.name===ca.name))out.push(`có thêm cột <b>${esc(ca.name)}</b> (không có ở file nguồn)`);
+  if(!out.length)out.push("khác cách viết câu lệnh tạo bảng (không ảnh hưởng dữ liệu)");
+  return {out,weaker};
+}
+function schemaDiffCard(order){
+  const rows=[];
+  for(const t of order){const a=q1("SELECT sql FROM sqlite_master WHERE type='table' AND name=?",[t]);const b=qOn(srcDb,"SELECT sql FROM sqlite_master WHERE type='table' AND name=?",[t]).rows[0]?.[0];
+    if(normSql(a)!==normSql(b)){const d=schemaDiffs(t);rows.push({t,...d});}}
+  if(!rows.length)return "";
+  return `<div class="card" style="border-color:#e8c4bf;background:#fff8f6"><b class="bad">⚠ Cấu trúc bảng khác nhau giữa 2 file</b>
+    <p class="hint" style="margin:4px 0 8px">Thường gặp khi một bảng bị xuất ra Excel/CSV rồi nhập lại bằng công cụ khác: bảng mất khóa chính, số điện thoại thành số, ngày bị Excel đổi dạng. Phần mềm POS có thể chạy sai với bảng như vậy (ví dụ thêm khách mới không có id). Nên khôi phục cấu trúc trước, rồi mới phân tích và gộp.</p>
+    ${rows.map(r=>`<div style="margin:8px 0"><b>${esc(r.t)}</b>${r.weaker?' <span class="pill d">file đang mở bị hỏng cấu trúc</span>':""}<ul style="margin:4px 0">${r.out.map(x=>`<li>${x}</li>`).join("")}</ul>${r.weaker?`<button class="primary small" data-fixschema="${esc(r.t)}">Khôi phục cấu trúc ${esc(r.t)} theo file nguồn</button>`:""}</div>`).join("")}</div>`;
+}
+const MONTHS={jan:1,feb:2,mar:3,apr:4,may:5,jun:6,jul:7,aug:8,sep:9,oct:10,nov:11,dec:12};
+const p2=n=>String(n).padStart(2,"0");
+// học định dạng của từng cột từ file nguồn
+function learnFormats(t,cols){
+  const f={};
+  for(const c of cols){
+    const r=qOn(srcDb,`SELECT sum(${qi(c)} IS NULL), sum(${qi(c)}=''), count(*) FROM ${qi(t)}`).rows[0];
+    const vals=qOn(srcDb,`SELECT ${qi(c)} FROM ${qi(t)} WHERE ${qi(c)} IS NOT NULL AND ${qi(c)}<>'' LIMIT 500`).rows.map(x=>x[0]);
+    const share=re=>vals.length?vals.filter(v=>typeof v==="string"&&re.test(v)).length/vals.length:0;
+    f[c]={nullToEmpty:r[2]>0&&r[1]>0&&r[0]/r[2]<0.01,
+          md:share(/^\d{2}\/\d{2}$/)>=0.8, mdy:share(/^\d{2}\/\d{2}\/\d{4}/)>=0.8};
+  }
+  return f;
+}
+function normDate(v,fmt){
+  if(typeof v!=="string")return v;const s=v.trim();let m;
+  if(fmt.md){
+    if((m=s.match(/^(\d{1,2})-([A-Za-z]{3})$/))&&MONTHS[m[2].toLowerCase()])return p2(MONTHS[m[2].toLowerCase()])+"/"+p2(m[1]);
+    if((m=s.match(/^([A-Za-z]{3})-(\d{1,2})$/))&&MONTHS[m[1].toLowerCase()])return p2(MONTHS[m[1].toLowerCase()])+"/"+p2(m[2]);
+    if((m=s.match(/^(\d{1,2})\/(\d{1,2})$/)))return p2(m[1])+"/"+p2(m[2]);
+  }
+  if(fmt.mdy){
+    if((m=s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(.*)$/)))return p2(m[1])+"/"+p2(m[2])+"/"+m[3]+m[4];
+    if((m=s.match(/^(\d{4})-(\d{2})-(\d{2})(.*)$/)))return m[2]+"/"+m[3]+"/"+m[1]+m[4];
+  }
+  return v;
+}
+async function fixSchema(t){
+  const srcSql=qOn(srcDb,"SELECT sql FROM sqlite_master WHERE type='table' AND name=?",[t]).rows[0][0];
+  const d=schemaDiffs(t);
+  const ok=await new Promise(res=>openModal("Khôi phục cấu trúc bảng "+t,`<p>Tạo lại bảng <b>${esc(t)}</b> trong file đang mở theo đúng cấu trúc của file nguồn, rồi chép toàn bộ dữ liệu hiện có sang:</p><ul>${d.out.map(x=>`<li>${x}</li>`).join("")}</ul>
+    <p>Dữ liệu được chuẩn hóa theo định dạng của file nguồn: dòng thiếu id hoặc trùng id được cấp id mới, số được đổi thành text nếu cột là TEXT, ngày dạng Excel (<code>22-Aug</code>, <code>Feb-29</code>) được đổi về <code>MM/DD</code>, ô NULL được ghi thành rỗng nếu file nguồn dùng rỗng.</p>
+    <p class="hint">Chưa gộp dữ liệu nào từ file nguồn. Có thể hủy bằng "Hủy mọi thay đổi" ở tab Xuất file.</p>`,[["Hủy",()=>{closeModal();res(false);}],["Khôi phục","primary",()=>{closeModal();res(true);}]]));
+  if(!ok)return;
+  busy(true,"Đang khôi phục cấu trúc "+t+"…");await tick();
+  const tmp=t+"__nds_fix";
+  try{
+    const bcols=tableInfoOn(srcDb,t),acols=tableInfoOn(db,t).map(c=>c.name);
+    const common=bcols.map(c=>c.name).filter(c=>acols.includes(c));
+    const pkc=bcols.filter(c=>c.pk);const ipk=pkc.length===1&&/INT/.test(pkc[0].type)?pkc[0].name:null;
+    const fmts=learnFormats(t,common);
+    const trig=q("SELECT sql FROM sqlite_master WHERE type='trigger' AND tbl_name=? COLLATE NOCASE",[t]).rows.map(r=>r[0]);
+    const srcTrig=qOn(srcDb,"SELECT sql FROM sqlite_master WHERE type='trigger' AND tbl_name=? COLLATE NOCASE",[t]).rows.map(r=>r[0]);
+    const srcIdx=qOn(srcDb,"SELECT sql FROM sqlite_master WHERE type='index' AND tbl_name=? AND sql IS NOT NULL",[t]).rows.map(r=>r[0]);
+    const rows=q(`SELECT ${common.map(qi).join(",")} FROM ${qi(t)} ORDER BY rowid`).rows;
+    const st={newIds:0,toText:0,dates:0,nullToEmpty:0,notnullFill:0};
+    const used=new Set();let next=1;
+    if(ipk){const ii=common.indexOf(ipk);for(const r of rows){const v=r[ii];if(typeof v==="number"&&Number.isInteger(v)){if(v>=next)next=v+1;}}}
+    const createSql=srcSql.replace(/^\s*CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?("[^"]+"|`[^`]+`|\[[^\]]+\]|[^\s(]+)/i,"CREATE TABLE "+qi(tmp));
+    db.run("PRAGMA legacy_alter_table=ON");
+    db.run("BEGIN");
+    db.run(createSql);
+    const ins=db.prepare(`INSERT INTO ${qi(tmp)} (${common.map(qi).join(",")}) VALUES (${common.map(()=>"?").join(",")})`);
+    try{
+      for(const r0 of rows){const r=r0.slice();
+        common.forEach((c,i)=>{const bc=bcols.find(x=>x.name===c);let v=r[i];
+          if(c===ipk){if(!(typeof v==="number"&&Number.isInteger(v))||used.has(v)){v=next++;st.newIds++;}used.add(v);}
+          else{
+            if(/CHAR|TEXT|CLOB/.test(bc.type)&&typeof v==="number"){v=Number.isInteger(v)?String(v):String(v);st.toText++;}
+            const nv=normDate(v,fmts[c]);if(nv!==v){v=nv;st.dates++;}
+            if(v===null&&fmts[c].nullToEmpty){v="";st.nullToEmpty++;}
+            if(v===null&&bc.notnull){v=bc.dflt!=null?String(bc.dflt).replace(/^['"]|['"]$/g,""):(/INT|REAL|NUM|FLOA|DOUB/.test(bc.type)?0:"");st.notnullFill++;}
+          }
+          r[i]=v;});
+        ins.run(r);}
+    }finally{ins.free();}
+    db.run(`DROP TABLE ${qi(t)}`);
+    db.run(`ALTER TABLE ${qi(tmp)} RENAME TO ${qi(t)}`);
+    for(const s of srcIdx)db.run(s);
+    for(const s of (trig.length?trig:srcTrig))db.run(s);
+    db.run("COMMIT");db.run("PRAGMA legacy_alter_table=OFF");
+    addLog({type:"schema-fix",table:t,stats:st,rows:rows.length,sql:`-- khôi phục cấu trúc ${t} theo ${srcName}: ${rows.length} dòng, ${st.newIds} id mới, ${st.toText} số→text, ${st.dates} ngày chuẩn hóa, ${st.nullToEmpty} NULL→''`});
+    loadMeta();renderSidebar();renderOverview();
+    toast(`Đã khôi phục ${t}: ${fmtN(rows.length)} dòng · ${st.newIds} id mới · ${st.dates} ngày chuẩn hóa`,"ok");
+    renderMergePlan();
+    $("#mergeMsg").innerHTML=`<span class="ok">Đã khôi phục cấu trúc ${esc(t)} (${fmtN(rows.length)} dòng: ${st.newIds} dòng được cấp id mới, ${fmtN(st.toText)} giá trị số→text, ${fmtN(st.dates)} ngày chuẩn hóa, ${fmtN(st.nullToEmpty)} NULL→rỗng). Bấm "Phân tích" để tiếp tục.</span>`;
+  }catch(err){try{db.run("ROLLBACK");}catch(_){}try{db.run("PRAGMA legacy_alter_table=OFF");}catch(_){}console.error(err);toast("Không khôi phục được (đã hoàn tác): "+err.message,"err");}
+  finally{busy(false);}
+}
 function renderMergePlan(){
   MS={res:{},ovr:{},mainNewer:true};
   const sT=qOn(srcDb,"SELECT name FROM sqlite_master WHERE type='table' ORDER BY name").rows.map(r=>r[0]);
@@ -840,18 +948,19 @@ function renderMergePlan(){
     <tr><td>Đang mở</td><td>${esc(origPath||fileName)}</td><td class="num">${fmtN(mN)}</td><td>${fmtYmd(mMax)}</td></tr>
     <tr><td>Nguồn</td><td>${esc(srcName)}</td><td class="num">${fmtN(sN)}</td><td>${fmtYmd(sMax)}</td></tr></table>
     <p style="margin:8px 0 0">${MS.mainNewer?`<span class="ok">File đang mở là bản mới hơn (hoặc bằng).</span> Khi cùng một dòng có nội dung khác nhau, mặc định <b>giữ bản đang mở</b>.`:`<span class="warn">⚠ File nguồn mới hơn file đang mở.</span> Khi cùng một dòng có nội dung khác nhau, mặc định <b>lấy bản từ nguồn</b>. Cách làm gọn hơn: mở file mới hơn làm file chính, rồi chọn file cũ làm nguồn.`}</p></div>`;
+  h+=schemaDiffCard(order);
   h+='<div style="overflow:auto"><table class="s" id="mpTable"><tr><th><input type="checkbox" id="mpAll"></th><th>Bảng</th><th class="num">Nguồn</th><th class="num">Đang mở</th><th title="Cột dùng để nhận ra cùng một bản ghi dù Id khác nhau">Khóa tự nhiên</th><th>Dòng mới</th><th title="Id nằm trong khoảng Id của file đang mở nhưng không có ở đó: thường là dòng đã bị xóa">Thiếu giữa chừng</th><th>Cùng Id, khác nội dung</th><th>Trùng khóa, khác nội dung</th><th>Kết quả phân tích</th><th></th></tr>';
   const conf=MS.mainNewer?"keep":"take";
   for(const t of order){const m=META[t];const sc=srcCols(t);const common=m.cols.map(c=>c.name).filter(c=>sc.includes(c));
     const missing=sc.filter(c=>!common.includes(c));const n=qOn(srcDb,`SELECT count(*) FROM ${qi(t)}`).rows[0][0];
     const nk=(NK_DEFAULT[t]||[]).filter(k=>common.includes(k));
-    const inc=!CONFIG_TABLES.has(t)&&n>0;
+    const inc=!CONFIG_TABLES.has(t)&&!TRANSIENT_TABLES.has(t)&&n>0;
     const sel=(cls,opts,def)=>`<select class="${cls}">${opts.map(([v,l])=>`<option value="${v}" ${v===def?"selected":""}>${l}</option>`).join("")}</select>`;
     const confOpts=[["keep","Giữ bản đang mở"],["take","Lấy bản nguồn"],["new","Thêm thành dòng mới"]];
     h+=`<tr data-t="${esc(t)}"><td><input type="checkbox" class="mi" ${inc?"checked":""}></td><td><b>${esc(t)}</b>${missing.length?`<br><span class="warn hint">${missing.length} cột chỉ có ở nguồn (bỏ qua)</span>`:""}</td><td class="num">${fmtN(n)}</td><td class="num">${fmtN(m.count)}</td>
       <td><input class="mk" value="${esc(nk.join(","))}" style="width:120px" placeholder="(không)"></td>
       <td>${sel("mn",[["add","Thêm"],["skip","Bỏ qua"]],"add")}</td>
-      <td>${sel("mg",[["skip","Bỏ qua"],["add","Thêm lại"]],"skip")}</td>
+      <td>${sel("mg",[["skip","Bỏ qua"],["add","Thêm lại"]],GAP_ADD_TABLES.has(t)?"add":"skip")}</td>
       <td>${sel("mc",confOpts,conf)}</td>
       <td>${sel("mx",confOpts,t==="Bill"?"new":conf)}</td>
       <td class="mres hint" style="min-width:220px"></td><td><button class="small mdet" disabled>Chi tiết</button></td></tr>`;}
@@ -864,6 +973,7 @@ function renderMergePlan(){
     <li><b>Trùng khóa tự nhiên</b>: Id khác nhưng là cùng một bản ghi (cùng SĐT khách, cùng mã thẻ, cùng thợ + ngày, cùng số ticket + ngày…). Với Bill, trùng số ticket trong cùng ngày mà nội dung khác nghĩa là 2 ticket khác nhau, nên mặc định thêm và <b>đánh lại số ticket</b>; Turn, Card_Receipt, Redeem, Promotion_Redeem của ticket đó được nối theo số mới.</li>
     <li>Khi một dòng cha được cấp Id mới hoặc được gộp vào dòng có sẵn, các dòng con gộp cùng lúc được tự động nối lại. Bảng được xử lý theo thứ tự cha trước, con sau. Bấm "Chi tiết" để xem từng dòng và chọn cách xử lý riêng.</li></ul>`;
   $("#mergePlan").innerHTML=h;
+  document.querySelectorAll("[data-fixschema]").forEach(b=>b.onclick=()=>fixSchema(b.dataset.fixschema));
   $("#mpAll").onchange=e=>document.querySelectorAll("#mpTable .mi").forEach(c=>c.checked=e.target.checked);
   $("#btnAnalyze").onclick=()=>runMerge(true);$("#btnMerge").onclick=()=>runMerge(false);
   document.querySelectorAll("#mpTable .mdet").forEach(b=>b.onclick=()=>showMergeDetail(b.closest("tr").dataset.t));
@@ -923,7 +1033,7 @@ async function runMerge(dry){
           const pkv=pkc?row[pki]:null;const pks=pkc?String(pkv):null;
           const tp=pkc?byPk.get(pks):null;
           let kind,tgt=null;
-          if(!pkc){kind=sigSet.has(sig(row,false))?"same":"newer";}
+          if(!pkc){if(sigSet.has(sig(row,false)))kind="same";else{const nh=byNk.get(nkKey(row));if(nh){tgt=nh;kind=sig(nh.row,false)===sig(row,false)?"nkdup":"nkconflict";}else kind="newer";}}
           else if(tp&&sig(tp.row,false)===sig(row,false)){kind="same";tgt=tp;}
           else{const nh=byNk.get(nkKey(row));
             if(nh&&nh!==tp){tgt=nh;kind=sig(nh.row,true)===sig(row,true)?"nkdup":"nkconflict";}
